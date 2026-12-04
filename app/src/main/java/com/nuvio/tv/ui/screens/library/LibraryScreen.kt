@@ -624,6 +624,8 @@ fun LibraryScreen(
         ManageListsDialog(
             capabilities = requireNotNull(uiState.listManagement),
             tabs = uiState.listTabs,
+            allTraktTabs = uiState.allTraktTabs,
+            hiddenTraktListKeys = uiState.hiddenTraktListKeys,
             selectedKey = uiState.manageSelectedListKey,
             errorMessage = uiState.errorMessage,
             pending = uiState.pendingOperation,
@@ -633,6 +635,9 @@ fun LibraryScreen(
             onMoveUp = viewModel::onMoveSelectedListUp,
             onMoveDown = viewModel::onMoveSelectedListDown,
             onDelete = { showDeleteConfirm = true },
+            onToggleVisibility = viewModel::onToggleTraktListVisibility,
+            onImportPublicList = viewModel::onImportTraktPublicList,
+            onRemoveImportedList = viewModel::onRemoveImportedTraktList,
             onDismiss = viewModel::onCloseManageLists
         )
     }

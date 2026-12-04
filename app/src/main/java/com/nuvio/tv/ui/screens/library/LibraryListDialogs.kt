@@ -54,10 +54,16 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingListManagementCapabilities
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import com.nuvio.tv.data.repository.TraktLibraryService
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun ManageListsDialog(
     tabs: List<LibraryListTab>,
+    allTraktTabs: List<LibraryListTab> = emptyList(),
+    hiddenTraktListKeys: Set<String> = emptySet(),
     capabilities: TrackingListManagementCapabilities,
     selectedKey: String?,
     errorMessage: String?,
@@ -68,6 +74,9 @@ internal fun ManageListsDialog(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
+    onToggleVisibility: (String) -> Unit = {},
+    onImportPublicList: (String) -> Unit = {},
+    onRemoveImportedList: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val personalTabs = remember(tabs) { tabs.filter { it.type == LibraryListTab.Type.PERSONAL } }
@@ -204,6 +213,105 @@ internal fun ManageListsDialog(
                             contentColor = NuvioTheme.colors.TextPrimary
                         )
                     ) { Text(stringResource(R.string.library_list_close)) }
+                }
+
+                if (allTraktTabs.isNotEmpty()) {
+                    var importInput by remember { mutableStateOf("") }
+                    Text(
+                        text = stringResource(R.string.library_manage_visibility_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NuvioTheme.colors.TextPrimary
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(allTraktTabs, key = { "vis_${it.key}" }) { tab ->
+                            val isVisible = tab.key !in hiddenTraktListKeys
+                            val isImported = tab.key.startsWith(TraktLibraryService.IMPORTED_KEY_PREFIX)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onToggleVisibility(tab.key) },
+                                    enabled = !pending,
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.colors(
+                                        containerColor = if (isVisible) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                                        contentColor = NuvioTheme.colors.TextPrimary
+                                    )
+                                ) {
+                                    Text(
+                                        text = "${if (isVisible) "✓" else "○"} ${tab.localizedTitle()}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isImported) {
+                                    Button(
+                                        onClick = { onRemoveImportedList(tab.key) },
+                                        enabled = !pending,
+                                        colors = ButtonDefaults.colors(
+                                            containerColor = Color(0xFF4A2323),
+                                            contentColor = NuvioTheme.colors.TextPrimary
+                                        )
+                                    ) {
+                                        Text("✕")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.library_import_public_list_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = NuvioTheme.colors.TextPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            if (importInput.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.library_import_public_list_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NuvioTheme.extendedColors.textSecondary
+                                )
+                            }
+                            BasicTextField(
+                                value = importInput,
+                                onValueChange = { importInput = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = NuvioTheme.colors.TextPrimary),
+                                cursorBrush = SolidColor(NuvioTheme.colors.TextPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val candidate = importInput
+                                importInput = ""
+                                onImportPublicList(candidate)
+                            },
+                            enabled = !pending && importInput.isNotBlank(),
+                            colors = ButtonDefaults.colors(
+                                containerColor = NuvioTheme.colors.FocusBackground,
+                                contentColor = NuvioTheme.colors.TextPrimary
+                            )
+                        ) {
+                            Text(stringResource(R.string.library_import_public_list_action))
+                        }
+                    }
                 }
             }
         }

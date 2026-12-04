@@ -285,6 +285,22 @@ interface TraktApi {
         @Path("id") id: String
     ): Response<List<TraktListSummaryDto>>
 
+    @GET("users/{id}/lists/{list_id}")
+    suspend fun getUserList(
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") id: String,
+        @Path("list_id") listId: String,
+        @Query("extended") extended: String = "full,images"
+    ): Response<TraktListSummaryDto>
+
+    @GET("users/likes/lists")
+    suspend fun getUserLikedLists(
+        @Header("Authorization") authorization: String,
+        @Query("extended") extended: String = "full,images",
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 50
+    ): Response<List<TraktProminentListDto>>
+
     @POST("users/{id}/lists")
     suspend fun createUserList(
         @Header("Authorization") authorization: String,

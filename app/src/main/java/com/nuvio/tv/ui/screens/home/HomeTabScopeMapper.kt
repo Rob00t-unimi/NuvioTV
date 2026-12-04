@@ -6,7 +6,8 @@ import com.nuvio.tv.ui.util.StableList
 data class ScopedHomePrefs(
     val heroEnabled: Boolean = true,
     val orderKeys: List<String> = emptyList(),
-    val disabledKeys: Set<String> = emptySet()
+    val disabledKeys: Set<String> = emptySet(),
+    val extraCatalogRows: List<CatalogRow> = emptyList()
 )
 
 internal fun HomeTabScope.matchesApiType(apiType: String?): Boolean {
@@ -31,11 +32,11 @@ internal fun HomeUiState.forTabScope(
         val key = row.scopeCatalogKey()
         key !in prefs.disabledKeys && (key in orderIndex || scope.matchesApiType(row.apiType))
     }
-    val orderedCatalogRows = if (prefs.orderKeys.isEmpty()) {
+    val orderedCatalogRows = (if (prefs.orderKeys.isEmpty()) {
         matchingRows
     } else {
         matchingRows.sortedBy { orderIndex[it.scopeCatalogKey()] ?: Int.MAX_VALUE }
-    }
+    }) + prefs.extraCatalogRows
 
     val filteredHomeRows = buildList {
         orderedCatalogRows.forEach { row ->

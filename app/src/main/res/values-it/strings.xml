@@ -3367,4 +3367,12 @@
     <string name="autosync_label_synced">Sincronizzato automaticamente</string>
     <string name="stream_resume_from_time">Riprendi da %1$s</string>
     <string name="stream_resume_from_percent">Riprendi dal %1$d%%</string>
+    <string name="library_trakt_history_movies">Cronologia: Film</string>
+    <string name="library_trakt_history_series">Cronologia: Serie TV</string>
+    <string name="library_manage_visibility_title">Liste e cronologia visibili</string>
+    <string name="library_import_public_list_title">Importa lista pubblica Trakt</string>
+    <string name="library_import_public_list_hint">URL Trakt, utente/slug o ID</string>
+    <string name="library_import_public_list_action">Importa</string>
+    <string name="library_import_public_list_invalid">URL o slug lista Trakt non valido</string>
+    <string name="layout_trakt_sections">Righe Trakt e Cronologia</string>
 </resources>
