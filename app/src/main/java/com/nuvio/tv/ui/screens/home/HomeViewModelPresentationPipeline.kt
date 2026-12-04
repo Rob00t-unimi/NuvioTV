@@ -90,6 +90,27 @@ private data class ModernLayoutPrefs(
 
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
+        viewModelScope.launch {
+            combine(
+                layoutPreferenceDataStore.hideUnreleasedCountry.distinctUntilChanged(),
+                layoutPreferenceDataStore.hideUnreleasedReleaseType.distinctUntilChanged(),
+                ::Pair
+            ).collectLatest { (country, releaseType) ->
+                val previous = _uiState.value
+                val changed = previous.hideUnreleasedCountry != country ||
+                    previous.hideUnreleasedReleaseType != releaseType
+                _uiState.update {
+                    it.copy(
+                        hideUnreleasedCountry = country,
+                        hideUnreleasedReleaseType = releaseType
+                    )
+                }
+                if (changed && previous.hideUnreleasedContent) {
+                    updateCatalogRowsPipeline()
+                }
+            }
+        }
+
     val coreLayoutPrefsFlow = combine(
         combine(
             layoutPreferenceDataStore.selectedLayout,

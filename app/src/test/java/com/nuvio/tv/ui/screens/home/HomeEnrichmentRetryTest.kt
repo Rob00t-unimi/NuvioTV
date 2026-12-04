@@ -459,6 +459,7 @@ class HomeEnrichmentRetryTest {
             authSessionNoticeDataStore = mockk(relaxed = true),
             tmdbService = tmdbService,
             tmdbMetadataService = tmdbMetadataService,
+            tmdbRegionalReleaseChecker = mockk(relaxed = true),
             mdbListRepository = mockk(relaxed = true),
             imdbEpisodeRatingsRepository = mockk(relaxed = true),
             trailerService = mockk(relaxed = true),

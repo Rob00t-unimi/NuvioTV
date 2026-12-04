@@ -945,6 +945,14 @@
 <string name="layout_catalog_type_sub">Mostra il suffisso del tipo accanto al nome del catalogo (Film/Serie).</string>
 <string name="layout_hide_unreleased">Nascondi Contenuti non disponibili</string>
 <string name="layout_hide_unreleased_sub">Nascondi Film e Serie TV che non sono ancora stati resi pubblici.</string>
+<string name="layout_hide_unreleased_country">Nazione di rilascio</string>
+<string name="layout_hide_unreleased_country_sub">Filtra per data di uscita nella nazione (es. IT) tramite TMDB, oppure Globale.</string>
+<string name="layout_hide_unreleased_country_global">Globale</string>
+<string name="layout_hide_unreleased_country_dialog_hint">Codice nazione ISO a 2 lettere (es. IT, US, GB)</string>
+<string name="layout_hide_unreleased_release_type">Tipo di uscita Film</string>
+<string name="layout_hide_unreleased_release_type_sub">Scegli se considerare rilasciati anche i film usciti solo al cinema.</string>
+<string name="layout_hide_unreleased_release_type_all">Tutte le uscite (incluso Cinema)</string>
+<string name="layout_hide_unreleased_release_type_digital">Solo Digitale / Streaming / Fisico</string>
 <string name="layout_section_detail">Pagina Dettagli</string>
 <string name="layout_section_detail_desc">Impostazioni per le schermate dei dettagli e degli episodi.</string>
 <string name="layout_overall_ratings">Valutazioni generali</string>

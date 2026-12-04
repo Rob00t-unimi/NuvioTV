@@ -595,6 +595,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val currentGridItems = _uiState.value.gridItems
     val heroSectionEnabled = _uiState.value.heroSectionEnabled
     val hideUnreleased = _uiState.value.hideUnreleasedContent
+    val hideUnreleasedCountry = _uiState.value.hideUnreleasedCountry
+    val hideUnreleasedReleaseType = _uiState.value.hideUnreleasedReleaseType
     val titlesSnapshot = customCatalogTitles
 
     val (displayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(Dispatchers.Default) {
@@ -605,7 +607,12 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         }
         val orderedRows = if (hideUnreleased) {
             val today = LocalDate.now()
-            rawRows.map { it.filterReleasedItems(today) }
+            tmdbRegionalReleaseChecker.filterReleasedRows(
+                rows = rawRows,
+                countryCode = hideUnreleasedCountry,
+                releaseType = hideUnreleasedReleaseType,
+                today = today
+            )
         } else {
             rawRows
         }
@@ -624,7 +631,12 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                 .mapNotNull { catalogSnapshot[it] }
             val heroOnlyFiltered = if (hideUnreleased) {
                 val today = LocalDate.now()
-                heroOnlyRows.map { it.filterReleasedItems(today) }
+                tmdbRegionalReleaseChecker.filterReleasedRows(
+                    rows = heroOnlyRows,
+                    countryCode = hideUnreleasedCountry,
+                    releaseType = hideUnreleasedReleaseType,
+                    today = today
+                )
             } else {
                 heroOnlyRows
             }
@@ -678,7 +690,12 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                 .mapNotNull { catalogSnapshot[it] }
             if (hideUnreleased) {
                 val today = LocalDate.now()
-                nonOrderedRows.map { it.filterReleasedItems(today) }
+                tmdbRegionalReleaseChecker.filterReleasedRows(
+                    rows = nonOrderedRows,
+                    countryCode = hideUnreleasedCountry,
+                    releaseType = hideUnreleasedReleaseType,
+                    today = today
+                )
             } else {
                 nonOrderedRows
             }

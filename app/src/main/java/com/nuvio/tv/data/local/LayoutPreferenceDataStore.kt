@@ -14,6 +14,8 @@ import com.nuvio.tv.core.sync.LocalHomeCatalogSettingsState
 import com.nuvio.tv.core.sync.SyncHomeCatalogPayload
 import com.nuvio.tv.core.sync.buildHomeCatalogSyncPayload
 import com.nuvio.tv.core.sync.homeCatalogKey
+import com.nuvio.tv.core.tmdb.TmdbRegionalReleaseChecker
+import com.nuvio.tv.core.util.RegionalReleaseType
 import com.nuvio.tv.core.sync.homeCollectionKey
 import com.nuvio.tv.core.sync.withLocalServerKeys
 import com.nuvio.tv.data.mediaserver.ServerCatalog
@@ -127,6 +129,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val preferExternalMetaAddonDetailKey = booleanPreferencesKey("prefer_external_meta_addon_detail")
     private val modernHeroFullScreenBackdropKey = booleanPreferencesKey("modern_hero_full_screen_backdrop")
     private val hideUnreleasedContentKey = booleanPreferencesKey("hide_unreleased_content")
+    private val hideUnreleasedCountryKey = stringPreferencesKey("hide_unreleased_country")
+    private val hideUnreleasedReleaseTypeKey = stringPreferencesKey("hide_unreleased_release_type")
     private val showFullReleaseDateKey = booleanPreferencesKey("show_full_release_date")
     private val memoryOnlyVerticalScrollKey = booleanPreferencesKey("memory_only_vertical_scroll")
     private val smoothBringIntoViewEnabledKey = booleanPreferencesKey("smooth_bring_into_view_enabled")
@@ -434,6 +438,14 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val hideUnreleasedContent: Flow<Boolean> = profileFlow { prefs ->
         prefs[hideUnreleasedContentKey] ?: false
+    }
+
+    val hideUnreleasedCountry: Flow<String> = profileFlow { prefs ->
+        TmdbRegionalReleaseChecker.normalizeCountryCode(prefs[hideUnreleasedCountryKey])
+    }
+
+    val hideUnreleasedReleaseType: Flow<RegionalReleaseType> = profileFlow { prefs ->
+        RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey])
     }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
@@ -894,6 +906,23 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
+    suspend fun setHideUnreleasedCountry(countryCode: String) {
+        val normalized = TmdbRegionalReleaseChecker.normalizeCountryCode(countryCode)
+        store().edit { prefs ->
+            if (normalized.isEmpty()) {
+                prefs.remove(hideUnreleasedCountryKey)
+            } else {
+                prefs[hideUnreleasedCountryKey] = normalized
+            }
+        }
+    }
+
+    suspend fun setHideUnreleasedReleaseType(releaseType: RegionalReleaseType) {
+        store().edit { prefs ->
+            prefs[hideUnreleasedReleaseTypeKey] = releaseType.name
+        }
+    }
+
     suspend fun setShowFullReleaseDate(enabled: Boolean) {
         store().edit { prefs ->
             prefs[showFullReleaseDateKey] = enabled
@@ -977,6 +1006,13 @@ class LayoutPreferenceDataStore @Inject constructor(
             val disabledKeys = remoteDisabledKeys + local.disabledKeys.filter(ServerCatalog::isServerKey)
             val titles = remoteTitles + local.customTitles.filterKeys(ServerCatalog::isServerKey)
             prefs[hideUnreleasedContentKey] = payload.hideUnreleasedContent
+            val normalizedCountry = TmdbRegionalReleaseChecker.normalizeCountryCode(payload.hideUnreleasedCountry)
+            if (normalizedCountry.isEmpty()) {
+                prefs.remove(hideUnreleasedCountryKey)
+            } else {
+                prefs[hideUnreleasedCountryKey] = normalizedCountry
+            }
+            prefs[hideUnreleasedReleaseTypeKey] = RegionalReleaseType.fromKey(payload.hideUnreleasedReleaseType).name
             if (orderKeys.isNotEmpty()) {
                 prefs[homeCatalogOrderKeysKey] = gson.toJson(orderKeys)
             } else {
@@ -1000,7 +1036,9 @@ class LayoutPreferenceDataStore @Inject constructor(
             orderKeys = parseCatalogKeys(prefs.getStringOrMigrateSet(homeCatalogOrderKeysKey)),
             disabledKeys = parseCatalogKeys(prefs.getStringOrMigrateSet(disabledHomeCatalogKeysKey)).toSet(),
             customTitles = parseCustomTitles(prefs.getStringOrMigrateSet(customCatalogTitlesKey)),
-            hideUnreleasedContent = prefs[hideUnreleasedContentKey] ?: false
+            hideUnreleasedContent = prefs[hideUnreleasedContentKey] ?: false,
+            hideUnreleasedCountry = TmdbRegionalReleaseChecker.normalizeCountryCode(prefs[hideUnreleasedCountryKey]),
+            hideUnreleasedReleaseType = RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey]).name
         )
     }
 }

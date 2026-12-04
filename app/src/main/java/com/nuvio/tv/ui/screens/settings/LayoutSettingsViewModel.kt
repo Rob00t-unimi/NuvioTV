@@ -88,6 +88,8 @@ data class LayoutSettingsUiState(
     val trailerSubtitlesEnabled: Boolean = false,
     val preferExternalMetaAddonDetail: Boolean = false,
     val hideUnreleasedContent: Boolean = false,
+    val hideUnreleasedCountry: String = "",
+    val hideUnreleasedReleaseType: com.nuvio.tv.core.util.RegionalReleaseType = com.nuvio.tv.core.util.RegionalReleaseType.ALL,
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
@@ -158,6 +160,8 @@ sealed class LayoutSettingsEvent {
     data class SetTrailerSubtitlesEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetPreferExternalMetaAddonDetail(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHideUnreleasedContent(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHideUnreleasedCountry(val countryCode: String) : LayoutSettingsEvent()
+    data class SetHideUnreleasedReleaseType(val releaseType: com.nuvio.tv.core.util.RegionalReleaseType) : LayoutSettingsEvent()
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
@@ -412,6 +416,16 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.hideUnreleasedCountry.distinctUntilChanged().collectLatest { country ->
+                updateUiStateIfChanged { it.copy(hideUnreleasedCountry = country) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.hideUnreleasedReleaseType.distinctUntilChanged().collectLatest { type ->
+                updateUiStateIfChanged { it.copy(hideUnreleasedReleaseType = type) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.showFullReleaseDate.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(showFullReleaseDate = enabled) }
             }
@@ -533,6 +547,8 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetTrailerSubtitlesEnabled -> setTrailerSubtitlesEnabled(event.enabled)
             is LayoutSettingsEvent.SetPreferExternalMetaAddonDetail -> setPreferExternalMetaAddonDetail(event.enabled)
             is LayoutSettingsEvent.SetHideUnreleasedContent -> setHideUnreleasedContent(event.enabled)
+            is LayoutSettingsEvent.SetHideUnreleasedCountry -> setHideUnreleasedCountry(event.countryCode)
+            is LayoutSettingsEvent.SetHideUnreleasedReleaseType -> setHideUnreleasedReleaseType(event.releaseType)
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)
@@ -930,6 +946,23 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.hideUnreleasedContent == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setHideUnreleasedContent(enabled)
+            homeCatalogSettingsSyncService.triggerPush()
+        }
+    }
+
+    private fun setHideUnreleasedCountry(countryCode: String) {
+        val normalized = com.nuvio.tv.core.tmdb.TmdbRegionalReleaseChecker.normalizeCountryCode(countryCode)
+        if (_uiState.value.hideUnreleasedCountry == normalized) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setHideUnreleasedCountry(normalized)
+            homeCatalogSettingsSyncService.triggerPush()
+        }
+    }
+
+    private fun setHideUnreleasedReleaseType(releaseType: com.nuvio.tv.core.util.RegionalReleaseType) {
+        if (_uiState.value.hideUnreleasedReleaseType == releaseType) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setHideUnreleasedReleaseType(releaseType)
             homeCatalogSettingsSyncService.triggerPush()
         }
     }
