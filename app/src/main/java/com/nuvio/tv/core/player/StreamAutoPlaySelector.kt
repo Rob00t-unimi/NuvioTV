@@ -32,10 +32,13 @@ object StreamAutoPlaySelector {
         val (directDebridEntries, remainingEntries) = streams.partition {
             it.streams.any { stream -> stream.isDirectDebrid() }
         }
-        if (installedOrder.isEmpty()) return directDebridEntries + remainingEntries
+        if (installedOrder.isEmpty()) {
+            return directDebridEntries + remainingEntries.sortedBy { it.addonName.lowercase() }
+        }
         val (addonEntries, pluginEntries) = remainingEntries.partition { it.addonName in addonRankByName }
         val orderedAddons = addonEntries.sortedBy { addonRankByName.getValue(it.addonName) }
-        return directDebridEntries + orderedAddons + pluginEntries
+        val orderedPlugins = pluginEntries.sortedBy { it.addonName.lowercase() }
+        return directDebridEntries + orderedAddons + orderedPlugins
     }
 
     private fun isPlayable(stream: Stream): Boolean {

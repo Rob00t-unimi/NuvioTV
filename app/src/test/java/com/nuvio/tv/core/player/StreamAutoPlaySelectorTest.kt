@@ -31,6 +31,26 @@ class StreamAutoPlaySelectorTest {
     }
 
     @Test
+    fun `orderAddonStreams sorts plugin entries alphabetically even with empty installedOrder`() {
+        val torrent = addonStreams("Torrent")
+        val http = addonStreams("HTTP")
+        val top = addonStreams("Top")
+
+        val orderedWithEmptyAddons = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(torrent, http, top),
+            installedOrder = emptyList()
+        )
+        assertEquals(listOf(http, top, torrent), orderedWithEmptyAddons)
+
+        val addonA = addonStreams("AddonA")
+        val orderedWithAddons = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(torrent, addonA, top, http),
+            installedOrder = listOf("AddonA")
+        )
+        assertEquals(listOf(addonA, http, top, torrent), orderedWithAddons)
+    }
+
+    @Test
     fun `bingeGroup-first selects matching stream before first stream mode`() {
         val first = stream(
             addonName = "AddonA",
