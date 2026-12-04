@@ -65,6 +65,8 @@ data class HomeUiState(
     val posterListPickerRemovalConfirmations: List<TrackingMembershipRemovalConfirmation> = emptyList(),
     val gridItems: List<GridItem> = emptyList(),
     val hideUnreleasedContent: Boolean = false,
+    val hideUnreleasedCountry: String = "",
+    val hideUnreleasedReleaseType: com.nuvio.tv.core.util.RegionalReleaseType = com.nuvio.tv.core.util.RegionalReleaseType.ALL,
     val showFullReleaseDate: Boolean = true,
     val blurUnwatchedEpisodes: Boolean = false,
     val useEpisodeThumbnailsInCw: Boolean = true,

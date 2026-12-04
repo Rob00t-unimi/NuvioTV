@@ -7,6 +7,17 @@ import java.time.LocalDate
 
 private val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 
+enum class RegionalReleaseType {
+    ALL,
+    DIGITAL_OR_PHYSICAL;
+
+    companion object {
+        fun fromKey(raw: String?): RegionalReleaseType {
+            return entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: ALL
+        }
+    }
+}
+
 fun MetaPreview.isUnreleased(
     today: LocalDate,
     clock: Clock = Clock.systemDefaultZone()

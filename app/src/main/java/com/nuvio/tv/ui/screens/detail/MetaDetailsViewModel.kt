@@ -131,6 +131,7 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    private val tmdbRegionalReleaseChecker: com.nuvio.tv.core.tmdb.TmdbRegionalReleaseChecker,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private val itemId: String = savedStateHandle["itemId"] ?: ""
@@ -1441,7 +1442,14 @@ class MetaDetailsViewModel @Inject constructor(
             val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
             val recommendations = if (hideUnreleasedContent) {
                 val today = LocalDate.now()
-                rawRecommendations.filterNot { it.isUnreleased(today) }
+                val country = layoutPreferenceDataStore.hideUnreleasedCountry.first()
+                val releaseType = layoutPreferenceDataStore.hideUnreleasedReleaseType.first()
+                tmdbRegionalReleaseChecker.filterReleasedItems(
+                    items = rawRecommendations,
+                    countryCode = country,
+                    releaseType = releaseType,
+                    today = today
+                )
             } else {
                 rawRecommendations
             }.withCustomPosterUrls(
@@ -1502,7 +1510,14 @@ class MetaDetailsViewModel @Inject constructor(
             val collectionEnabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
             val filteredItems = if (hideUnreleasedContent) {
                 val today = LocalDate.now()
-                collection.items.filterNot { it.isUnreleased(today) }
+                val country = layoutPreferenceDataStore.hideUnreleasedCountry.first()
+                val releaseType = layoutPreferenceDataStore.hideUnreleasedReleaseType.first()
+                tmdbRegionalReleaseChecker.filterReleasedItems(
+                    items = collection.items,
+                    countryCode = country,
+                    releaseType = releaseType,
+                    today = today
+                )
             } else {
                 collection.items
             }.withCustomPosterUrls(

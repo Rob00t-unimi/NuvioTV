@@ -42,7 +42,11 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.RegionalReleaseType
+import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.HomeLayout
@@ -179,6 +183,43 @@ internal fun LayoutHomeContentSection(
         checked = uiState.hideUnreleasedContent,
         onToggle = { onEvent(LayoutSettingsEvent.SetHideUnreleasedContent(!uiState.hideUnreleasedContent)) }
     )
+    if (uiState.hideUnreleasedContent) {
+        var showCountryDialog by remember { mutableStateOf(false) }
+        SettingsActionRow(
+            title = stringResource(R.string.layout_hide_unreleased_country),
+            subtitle = stringResource(R.string.layout_hide_unreleased_country_sub),
+            value = uiState.hideUnreleasedCountry.ifBlank { stringResource(R.string.layout_hide_unreleased_country_global) },
+            onClick = { showCountryDialog = true }
+        )
+        if (showCountryDialog) {
+            RegionalCountryPickerDialog(
+                currentCountry = uiState.hideUnreleasedCountry,
+                onSelectCountry = { code ->
+                    onEvent(LayoutSettingsEvent.SetHideUnreleasedCountry(code))
+                    showCountryDialog = false
+                },
+                onDismiss = { showCountryDialog = false }
+            )
+        }
+        if (uiState.hideUnreleasedCountry.isNotBlank()) {
+            val nextType = if (uiState.hideUnreleasedReleaseType == RegionalReleaseType.ALL) {
+                RegionalReleaseType.DIGITAL_OR_PHYSICAL
+            } else {
+                RegionalReleaseType.ALL
+            }
+            val currentTypeLabel = if (uiState.hideUnreleasedReleaseType == RegionalReleaseType.ALL) {
+                stringResource(R.string.layout_hide_unreleased_release_type_all)
+            } else {
+                stringResource(R.string.layout_hide_unreleased_release_type_digital)
+            }
+            SettingsActionRow(
+                title = stringResource(R.string.layout_hide_unreleased_release_type),
+                subtitle = stringResource(R.string.layout_hide_unreleased_release_type_sub),
+                value = currentTypeLabel,
+                onClick = { onEvent(LayoutSettingsEvent.SetHideUnreleasedReleaseType(nextType)) }
+            )
+        }
+    }
     SettingsToggleRow(
         title = stringResource(R.string.layout_overall_ratings),
         subtitle = stringResource(
@@ -208,6 +249,100 @@ internal fun LayoutHomeContentSection(
                 onEvent(LayoutSettingsEvent.SetHeroDescriptionAutoScrollEnabled(!uiState.heroDescriptionAutoScrollEnabled))
             }
         )
+    }
+}
+
+@Composable
+private fun RegionalCountryPickerDialog(
+    currentCountry: String,
+    onSelectCountry: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember(currentCountry) { mutableStateOf(currentCountry) }
+    val presets = listOf(
+        "" to stringResource(R.string.layout_hide_unreleased_country_global),
+        "IT" to "IT - Italia",
+        "US" to "US - USA",
+        "GB" to "GB - UK",
+        "ES" to "ES - España",
+        "FR" to "FR - France",
+        "DE" to "DE - Deutschland"
+    )
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.layout_hide_unreleased_country),
+        subtitle = stringResource(R.string.layout_hide_unreleased_country_dialog_hint),
+        width = 520.dp,
+        suppressFirstKeyUp = false
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { input ->
+                        draft = input.uppercase().filter { it in 'A'..'Z' }.take(2)
+                    },
+                    singleLine = true,
+                    placeholder = { Text("IT", color = NuvioTheme.colors.TextTertiary) },
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = NuvioTheme.colors.TextPrimary,
+                        unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+                        focusedBorderColor = NuvioTheme.colors.Secondary,
+                        unfocusedBorderColor = NuvioTheme.colors.Border
+                    )
+                )
+                Card(
+                    onClick = { onSelectCountry(draft) },
+                    modifier = Modifier.weight(0.6f),
+                    colors = CardDefaults.colors(
+                        containerColor = NuvioTheme.colors.FocusBackground,
+                        focusedContainerColor = NuvioTheme.colors.Secondary
+                    ),
+                    shape = CardDefaults.shape(RoundedCornerShape(8.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_save),
+                            color = NuvioTheme.colors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs)
+            ) {
+                itemsIndexed(presets) { _, (code, label) ->
+                    val selected = code == currentCountry
+                    Card(
+                        onClick = { onSelectCountry(code) },
+                        colors = CardDefaults.colors(
+                            containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                            focusedContainerColor = NuvioTheme.colors.FocusBackground
+                        ),
+                        shape = CardDefaults.shape(RoundedCornerShape(8.dp))
+                    ) {
+                        Text(
+                            text = label,
+                            color = NuvioTheme.colors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

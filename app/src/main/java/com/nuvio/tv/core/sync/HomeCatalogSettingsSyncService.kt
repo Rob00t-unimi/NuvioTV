@@ -32,6 +32,8 @@ private const val TAG = "HomeCatalogSettingsSyncService"
 private const val HOME_CATALOG_SHARED_SYNC_PLATFORM = "home_catalog_shared"
 private const val PAYLOAD_SAMPLE_LIMIT = 5
 private const val HIDE_UNRELEASED_CONTENT_KEY = "hide_unreleased_content"
+private const val HIDE_UNRELEASED_COUNTRY_KEY = "hide_unreleased_country"
+private const val HIDE_UNRELEASED_RELEASE_TYPE_KEY = "hide_unreleased_release_type"
 
 @Serializable
 data class SyncCatalogItem(
@@ -48,6 +50,8 @@ data class SyncCatalogItem(
 @Serializable
 data class SyncHomeCatalogPayload(
     @SerialName("hide_unreleased_content") val hideUnreleasedContent: Boolean = false,
+    @SerialName("hide_unreleased_country") val hideUnreleasedCountry: String = "",
+    @SerialName("hide_unreleased_release_type") val hideUnreleasedReleaseType: String = "ALL",
     val items: List<SyncCatalogItem> = emptyList(),
 )
 
@@ -234,6 +238,16 @@ class HomeCatalogSettingsSyncService @Inject constructor(
                 decoded.hideUnreleasedContent
             } else {
                 localPayload.hideUnreleasedContent
+            },
+            hideUnreleasedCountry = if (settingsJson.containsKey(HIDE_UNRELEASED_COUNTRY_KEY)) {
+                decoded.hideUnreleasedCountry
+            } else {
+                localPayload.hideUnreleasedCountry
+            },
+            hideUnreleasedReleaseType = if (settingsJson.containsKey(HIDE_UNRELEASED_RELEASE_TYPE_KEY)) {
+                decoded.hideUnreleasedReleaseType
+            } else {
+                localPayload.hideUnreleasedReleaseType
             }
         )
     }.getOrNull()

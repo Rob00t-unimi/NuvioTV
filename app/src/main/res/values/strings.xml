@@ -1134,6 +1134,14 @@
     <string name="layout_catalog_type_sub">Show type suffix next to catalog name (Movie/Series).</string>
     <string name="layout_hide_unreleased">Hide Unreleased Content</string>
     <string name="layout_hide_unreleased_sub">Hide movies and shows that haven\'t been released yet.</string>
+    <string name="layout_hide_unreleased_country">Release Country</string>
+    <string name="layout_hide_unreleased_country_sub">Filter by regional release date (e.g. IT) via TMDB, or Global for worldwide date.</string>
+    <string name="layout_hide_unreleased_country_global">Global</string>
+    <string name="layout_hide_unreleased_country_dialog_hint">2-letter ISO country code (e.g. IT, US, GB)</string>
+    <string name="layout_hide_unreleased_release_type">Movie Release Type</string>
+    <string name="layout_hide_unreleased_release_type_sub">Choose whether theatrical-only releases count as released.</string>
+    <string name="layout_hide_unreleased_release_type_all">All releases (incl. Theatrical)</string>
+    <string name="layout_hide_unreleased_release_type_digital">Digital / Streaming / Physical only</string>
     <string name="layout_section_detail">Detail Page</string>
     <string name="layout_section_detail_desc">Settings for the detail and episode screens.</string>
     <string name="layout_overall_ratings">Overall Ratings</string>

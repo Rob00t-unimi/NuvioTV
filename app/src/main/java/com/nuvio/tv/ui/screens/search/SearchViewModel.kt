@@ -59,6 +59,7 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
+    private val tmdbRegionalReleaseChecker: com.nuvio.tv.core.tmdb.TmdbRegionalReleaseChecker,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -100,6 +101,8 @@ class SearchViewModel @Inject constructor(
     private var lastNonEmptyQuery: String = ""
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
+    private var hideUnreleasedCountry = ""
+    private var hideUnreleasedReleaseType = com.nuvio.tv.core.util.RegionalReleaseType.ALL
 
     private companion object {
         const val DISCOVER_INITIAL_LIMIT = 100
@@ -180,6 +183,18 @@ class SearchViewModel @Inject constructor(
             layoutPreferenceDataStore.hideUnreleasedContent.collectLatest { enabled ->
                 hideUnreleasedContent = enabled
                 scheduleCatalogRowsUpdate()
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.hideUnreleasedCountry.collectLatest { country ->
+                hideUnreleasedCountry = country
+                if (hideUnreleasedContent) scheduleCatalogRowsUpdate()
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.hideUnreleasedReleaseType.collectLatest { type ->
+                hideUnreleasedReleaseType = type
+                if (hideUnreleasedContent) scheduleCatalogRowsUpdate()
             }
         }
         viewModelScope.launch {
@@ -889,32 +904,40 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private fun updateCatalogRowsNow() {
-        _uiState.update { state ->
-            val orderedRows = catalogOrder.map { key ->
-                catalogsMap[key]
-                    ?: state.catalogRows.find {
-                        it.stableKey() == key
-                    }
-            }.filterNotNull().filter { row ->
-                // Keep placeholder rows (shimmer) and rows with real items.
-                // Drop rows that came back empty from the API.
-                val isPlaceholder = row.isLoading &&
-                    row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                isPlaceholder || row.items.isNotEmpty()
-            }
-            val filteredRows = if (hideUnreleasedContent) {
-                val today = LocalDate.now()
-                orderedRows.map { row ->
-                    if (row.isLoading && row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true) {
-                        row
-                    } else {
-                        row.filterReleasedItems(today)
-                    }
+    private suspend fun updateCatalogRowsNow() {
+        val currentRows = _uiState.value.catalogRows
+        val orderedRows = catalogOrder.map { key ->
+            catalogsMap[key]
+                ?: currentRows.find {
+                    it.stableKey() == key
                 }
-            } else {
-                orderedRows
+        }.filterNotNull().filter { row ->
+            // Keep placeholder rows (shimmer) and rows with real items.
+            // Drop rows that came back empty from the API.
+            val isPlaceholder = row.isLoading &&
+                row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
+            isPlaceholder || row.items.isNotEmpty()
+        }
+        val filteredRows = if (hideUnreleasedContent) {
+            val today = LocalDate.now()
+            val placeholderRows = orderedRows.filter {
+                it.isLoading && it.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
+            }.toSet()
+            val realRows = orderedRows.filterNot { it in placeholderRows }
+            val filteredReal = tmdbRegionalReleaseChecker.filterReleasedRows(
+                rows = realRows,
+                countryCode = hideUnreleasedCountry,
+                releaseType = hideUnreleasedReleaseType,
+                today = today
+            ).associateBy { "${it.addonId}:${it.apiType}:${it.catalogId}" }
+            orderedRows.map { row ->
+                if (row in placeholderRows) row
+                else filteredReal["${row.addonId}:${row.apiType}:${row.catalogId}"] ?: row
             }
+        } else {
+            orderedRows
+        }
+        _uiState.update { state ->
             state.copy(
                 catalogRows = filteredRows
             )
@@ -1141,7 +1164,12 @@ class SearchViewModel @Inject constructor(
                         val rawDeduped = merged.distinctBy { "${it.apiType}:${it.id}" }
                         val deduped = if (hideUnreleasedContent) {
                             val today = LocalDate.now()
-                            rawDeduped.filterNot { it.isUnreleased(today) }
+                            tmdbRegionalReleaseChecker.filterReleasedItems(
+                                items = rawDeduped,
+                                countryCode = hideUnreleasedCountry,
+                                releaseType = hideUnreleasedReleaseType,
+                                today = today
+                            )
                         } else {
                             rawDeduped
                         }

@@ -123,6 +123,8 @@ class SearchViewModelConcurrencyTest {
         every { layoutPreferences.posterCardCornerRadiusDp } returns flowOf(12)
         every { layoutPreferences.catalogTypeSuffixEnabled } returns flowOf(true)
         every { layoutPreferences.hideUnreleasedContent } returns flowOf(false)
+        every { layoutPreferences.hideUnreleasedCountry } returns flowOf("")
+        every { layoutPreferences.hideUnreleasedReleaseType } returns flowOf(com.nuvio.tv.core.util.RegionalReleaseType.ALL)
 
         every { history.recentSearches } returns flowOf(emptyList())
 
@@ -143,6 +145,7 @@ class SearchViewModelConcurrencyTest {
             watchedSeriesStateHolder = watchedSeries,
             posterOptions = mockk<PosterOptionsController>(relaxed = true),
             serverCatalog = mockk { every { searchAddons } returns flowOf(emptyList()) },
+            tmdbRegionalReleaseChecker = mockk(relaxed = true),
             context = mockk<Context>(relaxed = true)
         )
     }
