@@ -103,6 +103,23 @@ class HomeViewModel @Inject constructor(
         mdbListRepository
     )
 ) : ViewModel() {
+    fun observeScopedHomePrefs(scope: HomeTabScope): kotlinx.coroutines.flow.Flow<ScopedHomePrefs> =
+        if (scope == HomeTabScope.HOME) {
+            kotlinx.coroutines.flow.flowOf(ScopedHomePrefs())
+        } else {
+            combine(
+                layoutPreferenceDataStore.scopedHeroSectionEnabled(scope).distinctUntilChanged(),
+                layoutPreferenceDataStore.scopedCatalogOrderKeys(scope).distinctUntilChanged(),
+                layoutPreferenceDataStore.scopedDisabledCatalogKeys(scope).distinctUntilChanged(),
+            ) { heroEnabled, orderKeys, disabledKeys ->
+                ScopedHomePrefs(
+                    heroEnabled = heroEnabled,
+                    orderKeys = orderKeys,
+                    disabledKeys = disabledKeys
+                )
+            }
+        }
+
     companion object {
         internal const val TAG = "HomeViewModel"
         internal const val STARTUP_GRACE_PERIOD_MS = 1_500L

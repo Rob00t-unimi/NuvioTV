@@ -1142,6 +1142,12 @@
     <string name="layout_hide_unreleased_release_type_sub">Choose whether theatrical-only releases count as released.</string>
     <string name="layout_hide_unreleased_release_type_all">All releases (incl. Theatrical)</string>
     <string name="layout_hide_unreleased_release_type_digital">Digital / Streaming / Physical only</string>
+    <string name="layout_show_movies_tab">Show Movies Tab</string>
+    <string name="layout_show_movies_tab_sub">Add a dedicated Home-style Movies section to the navigation bar.</string>
+    <string name="layout_show_series_tab">Show TV Shows Tab</string>
+    <string name="layout_show_series_tab_sub">Add a dedicated Home-style TV Shows section to the navigation bar.</string>
+    <string name="layout_section_scope">Section to Configure</string>
+    <string name="layout_section_scope_sub">Customize Hero and catalogs independently for Home, Movies, or TV Shows.</string>
     <string name="layout_section_detail">Detail Page</string>
     <string name="layout_section_detail_desc">Settings for the detail and episode screens.</string>
     <string name="layout_overall_ratings">Overall Ratings</string>

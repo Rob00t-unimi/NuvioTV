@@ -953,6 +953,12 @@
 <string name="layout_hide_unreleased_release_type_sub">Scegli se considerare rilasciati anche i film usciti solo al cinema.</string>
 <string name="layout_hide_unreleased_release_type_all">Tutte le uscite (incluso Cinema)</string>
 <string name="layout_hide_unreleased_release_type_digital">Solo Digitale / Streaming / Fisico</string>
+<string name="layout_show_movies_tab">Mostra sezione Film</string>
+<string name="layout_show_movies_tab_sub">Aggiungi nella barra laterale una sezione stile Home dedicata ai Film.</string>
+<string name="layout_show_series_tab">Mostra sezione Serie TV</string>
+<string name="layout_show_series_tab_sub">Aggiungi nella barra laterale una sezione stile Home dedicata alle Serie TV.</string>
+<string name="layout_section_scope">Sezione da personalizzare</string>
+<string name="layout_section_scope_sub">Configura Hero e cataloghi separatamente per Home, Film o Serie TV.</string>
 <string name="layout_section_detail">Pagina Dettagli</string>
 <string name="layout_section_detail_desc">Impostazioni per le schermate dei dettagli e degli episodi.</string>
 <string name="layout_overall_ratings">Valutazioni generali</string>

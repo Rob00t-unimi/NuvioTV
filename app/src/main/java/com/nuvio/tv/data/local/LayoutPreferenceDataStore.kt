@@ -131,6 +131,14 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val hideUnreleasedContentKey = booleanPreferencesKey("hide_unreleased_content")
     private val hideUnreleasedCountryKey = stringPreferencesKey("hide_unreleased_country")
     private val hideUnreleasedReleaseTypeKey = stringPreferencesKey("hide_unreleased_release_type")
+    private val moviesTabEnabledKey = booleanPreferencesKey("movies_tab_enabled")
+    private val seriesTabEnabledKey = booleanPreferencesKey("series_tab_enabled")
+    private val moviesHeroEnabledKey = booleanPreferencesKey("movies_hero_enabled")
+    private val seriesHeroEnabledKey = booleanPreferencesKey("series_hero_enabled")
+    private val moviesCatalogOrderKeysKey = stringPreferencesKey("movies_catalog_order_keys")
+    private val seriesCatalogOrderKeysKey = stringPreferencesKey("series_catalog_order_keys")
+    private val moviesDisabledCatalogKeysKey = stringPreferencesKey("movies_disabled_catalog_keys")
+    private val seriesDisabledCatalogKeysKey = stringPreferencesKey("series_disabled_catalog_keys")
     private val showFullReleaseDateKey = booleanPreferencesKey("show_full_release_date")
     private val memoryOnlyVerticalScrollKey = booleanPreferencesKey("memory_only_vertical_scroll")
     private val smoothBringIntoViewEnabledKey = booleanPreferencesKey("smooth_bring_into_view_enabled")
@@ -447,6 +455,35 @@ class LayoutPreferenceDataStore @Inject constructor(
     val hideUnreleasedReleaseType: Flow<RegionalReleaseType> = profileFlow { prefs ->
         RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey])
     }
+
+    val moviesTabEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[moviesTabEnabledKey] ?: false
+    }
+
+    val seriesTabEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[seriesTabEnabledKey] ?: false
+    }
+
+    fun scopedHeroSectionEnabled(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Boolean> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> heroSectionEnabled
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { it[moviesHeroEnabledKey] ?: true }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { it[seriesHeroEnabledKey] ?: true }
+        }
+
+    fun scopedCatalogOrderKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<List<String>> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> homeCatalogOrderKeys
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesCatalogOrderKeysKey]) }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesCatalogOrderKeysKey]) }
+        }
+
+    fun scopedDisabledCatalogKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Set<String>> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> disabledHomeCatalogKeys.map { it.toSet() }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesDisabledCatalogKeysKey]).toSet() }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesDisabledCatalogKeysKey]).toSet() }
+        }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
         prefs[showFullReleaseDateKey] ?: true
@@ -920,6 +957,58 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setHideUnreleasedReleaseType(releaseType: RegionalReleaseType) {
         store().edit { prefs ->
             prefs[hideUnreleasedReleaseTypeKey] = releaseType.name
+        }
+    }
+
+    suspend fun setMoviesTabEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[moviesTabEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setSeriesTabEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[seriesTabEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setScopedHeroSectionEnabled(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, enabled: Boolean) {
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> setHeroSectionEnabled(enabled)
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> store().edit { it[moviesHeroEnabledKey] = enabled }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> store().edit { it[seriesHeroEnabledKey] = enabled }
+        }
+    }
+
+    suspend fun setScopedCatalogOrderKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, keys: List<String>) {
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> setHomeCatalogOrderKeys(keys)
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> store().edit { prefs ->
+                val normalized = normalizeCatalogOrderKeys(keys)
+                if (normalized.isEmpty()) prefs.remove(moviesCatalogOrderKeysKey)
+                else prefs[moviesCatalogOrderKeysKey] = gson.toJson(normalized)
+            }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> store().edit { prefs ->
+                val normalized = normalizeCatalogOrderKeys(keys)
+                if (normalized.isEmpty()) prefs.remove(seriesCatalogOrderKeysKey)
+                else prefs[seriesCatalogOrderKeysKey] = gson.toJson(normalized)
+            }
+        }
+    }
+
+    suspend fun setScopedDisabledCatalogKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, keys: Set<String>) {
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> setDisabledHomeCatalogKeys(keys.toList())
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> store().edit { prefs ->
+                val normalized = normalizeCatalogOrderKeys(keys.toList())
+                if (normalized.isEmpty()) prefs.remove(moviesDisabledCatalogKeysKey)
+                else prefs[moviesDisabledCatalogKeysKey] = gson.toJson(normalized)
+            }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> store().edit { prefs ->
+                val normalized = normalizeCatalogOrderKeys(keys.toList())
+                if (normalized.isEmpty()) prefs.remove(seriesDisabledCatalogKeysKey)
+                else prefs[seriesDisabledCatalogKeysKey] = gson.toJson(normalized)
+            }
         }
     }
 
