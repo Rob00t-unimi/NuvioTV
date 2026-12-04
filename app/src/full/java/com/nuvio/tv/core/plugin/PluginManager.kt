@@ -1132,7 +1132,8 @@ class PluginManager @Inject constructor(
                     manifestEnabled = info.enabled,
                     logo = info.logo,
                     contentLanguage = info.contentLanguage ?: emptyList(),
-                    formats = info.formats
+                    formats = info.formats,
+                    streamPresentation = info.streamPresentation?.toSanitized()
                 )
                 
                 // Save code

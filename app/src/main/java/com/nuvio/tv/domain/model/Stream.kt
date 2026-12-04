@@ -45,7 +45,10 @@ data class Stream(
     val pluginSourceName: String? = null,
     /** True when [url] was produced by Nuvio's own debrid resolver, not returned by the add-on. */
     val debridResolved: Boolean = false,
-    val declaredType: String? = null
+    val declaredType: String? = null,
+    val pluginSectionId: String? = null,
+    val pluginBadges: List<PluginStreamBadge> = emptyList(),
+    val pluginPresentation: PluginStreamPresentation? = null
 ) {
     fun isUsenet(): Boolean = !nzbUrl.isNullOrBlank() && url.isNullOrBlank()
     /**
@@ -353,7 +356,8 @@ data class ProxyHeaders(
 data class AddonStreams(
     val addonName: String,
     val addonLogo: String?,
-    val streams: List<Stream>
+    val streams: List<Stream>,
+    val presentation: PluginStreamPresentation? = null
 )
 
 private fun String?.isMagnetLink(): Boolean =

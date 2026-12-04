@@ -641,7 +641,11 @@ class StreamRepositoryImpl @Inject constructor(
                     val addonStreams = AddonStreams(
                         addonName = addonName,
                         addonLogo = null,
-                        streams = results.map { result -> result.toPluginStream(scraper, addonName) }
+                        streams = results.map { result -> result.toPluginStream(scraper, addonName) },
+                        presentation = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.merge(
+                            scraper.streamPresentation,
+                            results.firstNotNullOfOrNull { it.presentation }
+                        )
                     )
                     resultChannel.send(addonStreams)
                     Log.d(TAG, "Streamed ${results.size} results from ${scraper.name}")
@@ -698,7 +702,13 @@ class StreamRepositoryImpl @Inject constructor(
             quality = quality,
             qualityValue = parseQualityValue(quality),
             subtitles = subtitles,
-            declaredType = type
+            declaredType = type,
+            pluginSectionId = sectionId,
+            pluginBadges = pluginBadges,
+            pluginPresentation = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.merge(
+                scraper.streamPresentation,
+                presentation
+            )
         )
     }
 

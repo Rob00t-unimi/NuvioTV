@@ -505,6 +505,9 @@ fun StreamScreen(
                     badgePlacement = streamBadgeSettings.badgePlacement,
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
+                    availablePluginSections = uiState.availablePluginSections,
+                    selectedPluginSectionFilter = uiState.selectedPluginSectionFilter,
+                    onPluginSectionFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnPluginSectionFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
                     sharedStream = sharedStream,
                     partySource = partySource,
@@ -815,6 +818,9 @@ private fun RightStreamSection(
     badgePlacement: StreamBadgePlacement,
     hasBadgeRules: Boolean = false,
     onAddonFilterSelected: (String?) -> Unit,
+    availablePluginSections: List<com.nuvio.tv.domain.model.PluginStreamSection> = emptyList(),
+    selectedPluginSectionFilter: String? = null,
+    onPluginSectionFilterSelected: (String?) -> Unit = {},
     onRefresh: () -> Unit,
     sharedStream: SharedStream?,
     partySource: PartySource?,
@@ -1019,6 +1025,57 @@ private fun RightStreamSection(
                             EmptyState()
                         }
                         else -> {
+                            if (availablePluginSections.isNotEmpty()) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                                    contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.sm)
+                                ) {
+                                    item(key = "plugin_sec_all") {
+                                        Card(
+                                            onClick = { onPluginSectionFilterSelected(null) },
+                                            colors = CardDefaults.colors(
+                                                containerColor = if (selectedPluginSectionFilter == null) {
+                                                    NuvioTheme.colors.FocusBackground
+                                                } else {
+                                                    NuvioTheme.colors.BackgroundElevated
+                                                },
+                                                focusedContainerColor = NuvioTheme.colors.Secondary
+                                            ),
+                                            shape = CardDefaults.shape(RoundedCornerShape(16.dp))
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.stream_filter_all),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                color = NuvioTheme.colors.TextPrimary
+                                            )
+                                        }
+                                    }
+                                    items(availablePluginSections, key = { "plugin_sec_${it.id}" }) { section ->
+                                        val accent = remember(section.accentColor) { parseSanitizedHexColor(section.accentColor) }
+                                        val isSelected = selectedPluginSectionFilter == section.id
+                                        Card(
+                                            onClick = { onPluginSectionFilterSelected(section.id) },
+                                            colors = CardDefaults.colors(
+                                                containerColor = if (isSelected) {
+                                                    accent ?: NuvioTheme.colors.FocusBackground
+                                                } else {
+                                                    NuvioTheme.colors.BackgroundElevated
+                                                },
+                                                focusedContainerColor = accent ?: NuvioTheme.colors.Secondary
+                                            ),
+                                            shape = CardDefaults.shape(RoundedCornerShape(16.dp))
+                                        ) {
+                                            Text(
+                                                text = section.title,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                color = NuvioTheme.colors.TextPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             StreamsList(
                                 streams = streams,
                                 sharedStream = sharedStream,
@@ -1402,6 +1459,45 @@ private fun StreamProviderHeader(sourceName: String?) {
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
+private fun parseSanitizedHexColor(raw: String?): Color? {
+    val hex = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeHexColor(raw) ?: return null
+    val rawDigits = hex.removePrefix("#")
+    val parsed = rawDigits.toLongOrNull(16) ?: return null
+    val argb = if (rawDigits.length == 6) (0xFF000000L or parsed) else parsed
+    return Color(argb)
+}
+
+@Composable
+private fun PluginDeclaredBadgesRow(
+    badges: List<com.nuvio.tv.domain.model.PluginStreamBadge>,
+    fallbackAccent: Color?
+) {
+    Row(
+        modifier = Modifier.padding(top = NuvioTheme.spacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val defaultBadgeColor = NuvioTheme.colors.Secondary
+        badges.forEach { badge ->
+            val bg = remember(badge.color, fallbackAccent) {
+                parseSanitizedHexColor(badge.color) ?: fallbackAccent
+            } ?: defaultBadgeColor
+            Box(
+                modifier = Modifier
+                    .background(bg.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = badge.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NuvioTheme.colors.TextPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun StreamCard(
     stream: Stream,
@@ -1480,10 +1576,25 @@ private fun StreamCard(
         },
         scale = CardDefaults.scale(focusedScale = 1f)
     ) {
-        Row(
+    val cardPadding = if (stream.pluginPresentation?.cardStyle == com.nuvio.tv.domain.model.PluginStreamCardStyle.COMPACT) {
+        NuvioTheme.spacing.sm
+    } else {
+        NuvioTheme.spacing.lg
+    }
+    val pluginAccentColor = remember(stream.pluginPresentation?.accentColor) {
+        parseSanitizedHexColor(stream.pluginPresentation?.accentColor)
+    }
+    Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(NuvioTheme.spacing.lg),
+                .then(
+                    if (pluginAccentColor != null) {
+                        Modifier.background(pluginAccentColor.copy(alpha = 0.08f))
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(cardPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
@@ -1555,6 +1666,13 @@ private fun StreamCard(
                     } else {
                         Spacer(modifier = Modifier.height(22.dp))
                     }
+                }
+
+                if (stream.pluginBadges.isNotEmpty()) {
+                    PluginDeclaredBadgesRow(
+                        badges = stream.pluginBadges,
+                        fallbackAccent = pluginAccentColor
+                    )
                 }
             }
 
