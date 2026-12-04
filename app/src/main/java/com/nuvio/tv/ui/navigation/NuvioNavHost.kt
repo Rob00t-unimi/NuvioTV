@@ -235,103 +235,113 @@ private fun PlaybackNavHost(
             )
         }
 
-        rootComposable(Screen.Home.route) {
-            fun createContinueWatchingRoute(
-                item: ContinueWatchingItem,
-                manualSelection: Boolean = false,
-                startFromBeginning: Boolean = false
-            ): String {
-                return when (item) {
-                    is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
-                        videoId = item.progress.videoId,
-                        contentType = item.progress.contentType,
-                        title = item.progress.name,
-                        poster = item.progress.poster,
-                        backdrop = item.progress.backdrop,
-                        logo = item.progress.logo,
-                        season = item.progress.season,
-                        episode = item.progress.episode,
-                        episodeName = item.progress.episodeTitle,
-                        genres = null,
-                        year = null,
-                        contentId = item.progress.contentId,
-                        contentName = item.progress.name,
-                        runtime = null,
-                        manualSelection = manualSelection,
-                        returnToDetailOnBack = item.progress.contentType.equals("series", ignoreCase = true),
-                        returnToHomeOnBack = true,
-                        startFromBeginning = startFromBeginning,
-                        contentLanguage = item.contentLanguage
-                    )
-                    is ContinueWatchingItem.NextUp -> Screen.Stream.createRoute(
-                        videoId = item.info.videoId,
-                        contentType = item.info.contentType,
-                        title = item.info.name,
-                        poster = item.info.poster,
-                        backdrop = item.info.backdrop,
-                        logo = item.info.logo,
-                        season = item.info.season,
-                        episode = item.info.episode,
-                        episodeName = item.info.episodeTitle,
-                        genres = null,
-                        year = null,
-                        contentId = item.info.contentId,
-                        contentName = item.info.name,
-                        runtime = null,
-                        manualSelection = manualSelection,
-                        returnToDetailOnBack = item.info.contentType.equals("series", ignoreCase = true),
-                        returnToHomeOnBack = true,
-                        startFromBeginning = startFromBeginning,
-                        contentLanguage = item.info.contentLanguage
-                    )
-                }
-            }
-
-            HomeScreen(
-                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
-                    val heroBackdrop = HeroBackdropState.consumeAndClear()
-                    navController.navigate(
-                        Screen.Detail.createRoute(
-                            itemId = itemId,
-                            itemType = itemType,
-                            addonBaseUrl = addonBaseUrl,
-                            heroBackdropUrl = heroBackdrop
+        fun NavGraphBuilder.registerHomeTabScreen(
+            route: String,
+            tabScope: com.nuvio.tv.ui.screens.home.HomeTabScope
+        ) {
+            rootComposable(route) {
+                fun createContinueWatchingRoute(
+                    item: ContinueWatchingItem,
+                    manualSelection: Boolean = false,
+                    startFromBeginning: Boolean = false
+                ): String {
+                    return when (item) {
+                        is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
+                            videoId = item.progress.videoId,
+                            contentType = item.progress.contentType,
+                            title = item.progress.name,
+                            poster = item.progress.poster,
+                            backdrop = item.progress.backdrop,
+                            logo = item.progress.logo,
+                            season = item.progress.season,
+                            episode = item.progress.episode,
+                            episodeName = item.progress.episodeTitle,
+                            genres = null,
+                            year = null,
+                            contentId = item.progress.contentId,
+                            contentName = item.progress.name,
+                            runtime = null,
+                            manualSelection = manualSelection,
+                            returnToDetailOnBack = item.progress.contentType.equals("series", ignoreCase = true),
+                            returnToHomeOnBack = true,
+                            startFromBeginning = startFromBeginning,
+                            contentLanguage = item.contentLanguage
                         )
-                    )
-                },
-                onContinueWatchingClick = onContinueWatchingClick@{ item ->
-                    if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
-                        return@onContinueWatchingClick
+                        is ContinueWatchingItem.NextUp -> Screen.Stream.createRoute(
+                            videoId = item.info.videoId,
+                            contentType = item.info.contentType,
+                            title = item.info.name,
+                            poster = item.info.poster,
+                            backdrop = item.info.backdrop,
+                            logo = item.info.logo,
+                            season = item.info.season,
+                            episode = item.info.episode,
+                            episodeName = item.info.episodeTitle,
+                            genres = null,
+                            year = null,
+                            contentId = item.info.contentId,
+                            contentName = item.info.name,
+                            runtime = null,
+                            manualSelection = manualSelection,
+                            returnToDetailOnBack = item.info.contentType.equals("series", ignoreCase = true),
+                            returnToHomeOnBack = true,
+                            startFromBeginning = startFromBeginning,
+                            contentLanguage = item.info.contentLanguage
+                        )
                     }
-                    navController.navigate(createContinueWatchingRoute(item))
-                },
-                onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning@{ item ->
-                    if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
-                        return@onContinueWatchingStartFromBeginning
-                    }
-                    navController.navigate(
-                        createContinueWatchingRoute(item, startFromBeginning = true)
-                    )
-                },
-                onContinueWatchingPlayManually = onContinueWatchingPlayManually@{ item ->
-                    if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
-                        return@onContinueWatchingPlayManually
-                    }
-                    navController.navigate(
-                        createContinueWatchingRoute(item, manualSelection = true)
-                    )
-                },
-                onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
-                    navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
-                },
-                onNavigateToFolderDetail = { collectionId, folderId ->
-                    navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
                 }
-            )
+
+                HomeScreen(
+                    tabScope = tabScope,
+                    onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                        val heroBackdrop = HeroBackdropState.consumeAndClear()
+                        navController.navigate(
+                            Screen.Detail.createRoute(
+                                itemId = itemId,
+                                itemType = itemType,
+                                addonBaseUrl = addonBaseUrl,
+                                heroBackdropUrl = heroBackdrop
+                            )
+                        )
+                    },
+                    onContinueWatchingClick = onContinueWatchingClick@{ item ->
+                        if (!playbackAvailability.canStream(item)) {
+                            Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                            return@onContinueWatchingClick
+                        }
+                        navController.navigate(createContinueWatchingRoute(item))
+                    },
+                    onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning@{ item ->
+                        if (!playbackAvailability.canStream(item)) {
+                            Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                            return@onContinueWatchingStartFromBeginning
+                        }
+                        navController.navigate(
+                            createContinueWatchingRoute(item, startFromBeginning = true)
+                        )
+                    },
+                    onContinueWatchingPlayManually = onContinueWatchingPlayManually@{ item ->
+                        if (!playbackAvailability.canStream(item)) {
+                            Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                            return@onContinueWatchingPlayManually
+                        }
+                        navController.navigate(
+                            createContinueWatchingRoute(item, manualSelection = true)
+                        )
+                    },
+                    onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
+                        navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
+                    },
+                    onNavigateToFolderDetail = { collectionId, folderId ->
+                        navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
+                    }
+                )
+            }
         }
+
+        registerHomeTabScreen(Screen.Home.route, com.nuvio.tv.ui.screens.home.HomeTabScope.HOME)
+        registerHomeTabScreen(Screen.Movies.route, com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES)
+        registerHomeTabScreen(Screen.Series.route, com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES)
 
         composable(
             route = Screen.Detail.route,

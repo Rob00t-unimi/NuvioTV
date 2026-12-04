@@ -74,6 +74,7 @@ private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
+    tabScope: HomeTabScope = HomeTabScope.HOME,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit = { item ->
         onNavigateToDetail(
@@ -93,7 +94,13 @@ fun HomeScreen(
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> }
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scopedPrefs by remember(viewModel, tabScope) {
+        viewModel.observeScopedHomePrefs(tabScope)
+    }.collectAsStateWithLifecycle(initialValue = ScopedHomePrefs())
+    val uiState = remember(rawUiState, tabScope, scopedPrefs) {
+        rawUiState.forTabScope(tabScope, scopedPrefs)
+    }
 
     // Home was the only major screen without a lifecycle observer, so nothing ever told it to
     // look at its catalogs again.
@@ -109,7 +116,10 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
+        if (tabScope == HomeTabScope.HOME) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
+    }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
@@ -412,6 +422,7 @@ fun HomeScreen(
                             HomeLayout.MODERN -> ModernHomeRoute(
                                 viewModel = viewModel,
                                 uiState = uiState,
+                                tabScope = tabScope,
                                 onNavigateToDetail = onNavigateToDetailStable,
                                 onContinueWatchingClick = onContinueWatchingClickStable,
                                 onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
@@ -647,6 +658,7 @@ private fun GridHomeRoute(
 private fun ModernHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    tabScope: HomeTabScope = HomeTabScope.HOME,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingStartFromBeginning: (ContinueWatchingItem) -> Unit,
@@ -658,7 +670,10 @@ private fun ModernHomeRoute(
 ) {
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
-    val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
+        if (tabScope == HomeTabScope.HOME) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
+    }
     // Passed down as State, not values: enrichment changes on most focus moves, and reading it
     // here recomposed all of the home content for each one.
     val enrichingItemId = viewModel.enrichingItemId.collectAsStateWithLifecycle()

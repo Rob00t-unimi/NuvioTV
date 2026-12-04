@@ -51,6 +51,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -625,6 +627,8 @@ open class MainActivity : ComponentActivity() {
                 }.collectAsState(initial = null)
             }
             val discoverLocation = mainUiPrefs.discoverLocation
+            val moviesTabEnabled by layoutPreferenceDataStore.moviesTabEnabled.collectAsState(initial = false)
+            val seriesTabEnabled by layoutPreferenceDataStore.seriesTabEnabled.collectAsState(initial = false)
 
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
@@ -1110,9 +1114,11 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val rootRoutes = remember(discoverLocation) {
+                    val rootRoutes = remember(discoverLocation, moviesTabEnabled, seriesTabEnabled) {
                         buildSet {
                             add(Screen.Home.route)
+                            if (moviesTabEnabled) add(Screen.Movies.route)
+                            if (seriesTabEnabled) add(Screen.Series.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.Settings.route)
@@ -1123,17 +1129,23 @@ open class MainActivity : ComponentActivity() {
                     }
 
                     val strNavHome = stringResource(R.string.nav_home)
+                    val strNavMovies = stringResource(R.string.nav_movies)
+                    val strNavSeries = stringResource(R.string.nav_series)
                     val strNavDiscover = stringResource(R.string.nav_discover)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavSettings = stringResource(R.string.nav_settings)
                     val drawerItems = remember(
                         strNavHome,
+                        strNavMovies,
+                        strNavSeries,
                         strNavDiscover,
                         strNavSearch,
                         strNavLibrary,
                         strNavSettings,
-                        discoverLocation
+                        discoverLocation,
+                        moviesTabEnabled,
+                        seriesTabEnabled
                     ) {
                         buildList {
                             add(
@@ -1143,6 +1155,24 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.Home
                                 )
                             )
+                            if (moviesTabEnabled) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Movies.route,
+                                        label = strNavMovies,
+                                        icon = Icons.Default.PlayArrow
+                                    )
+                                )
+                            }
+                            if (seriesTabEnabled) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Series.route,
+                                        label = strNavSeries,
+                                        icon = Icons.Default.Star
+                                    )
+                                )
+                            }
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(
                                     DrawerItem(

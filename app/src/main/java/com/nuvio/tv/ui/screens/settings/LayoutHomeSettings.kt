@@ -385,6 +385,116 @@ internal fun LayoutSidebarSection(
         rememberedLocation = uiState.lastNonOffDiscoverLocation,
         onLocationSelected = { location -> onEvent(LayoutSettingsEvent.SetDiscoverLocation(location)) }
     )
+    SettingsToggleRow(
+        title = stringResource(R.string.layout_show_movies_tab),
+        subtitle = stringResource(R.string.layout_show_movies_tab_sub),
+        checked = uiState.moviesTabEnabled,
+        onToggle = { onEvent(LayoutSettingsEvent.SetMoviesTabEnabled(!uiState.moviesTabEnabled)) }
+    )
+    if (uiState.moviesTabEnabled) {
+        SettingsToggleRow(
+            title = "${stringResource(R.string.nav_movies)}: ${stringResource(R.string.layout_show_hero)}",
+            subtitle = stringResource(R.string.layout_show_hero_sub),
+            checked = uiState.moviesHeroSectionEnabled,
+            onToggle = {
+                onEvent(
+                    LayoutSettingsEvent.SetScopedHeroEnabled(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
+                        !uiState.moviesHeroSectionEnabled
+                    )
+                )
+            }
+        )
+        ScopedCatalogsConfigRow(
+            title = "${stringResource(R.string.nav_movies)} — ${stringResource(R.string.layout_section_scope)}",
+            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
+            catalogs = uiState.availableCatalogs.filter { it.key.contains("_movie_", ignoreCase = true) },
+            disabledKeys = uiState.moviesDisabledCatalogKeys,
+            onToggleCatalog = { key ->
+                onEvent(
+                    LayoutSettingsEvent.ToggleScopedCatalogKey(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
+                        key
+                    )
+                )
+            }
+        )
+    }
+    SettingsToggleRow(
+        title = stringResource(R.string.layout_show_series_tab),
+        subtitle = stringResource(R.string.layout_show_series_tab_sub),
+        checked = uiState.seriesTabEnabled,
+        onToggle = { onEvent(LayoutSettingsEvent.SetSeriesTabEnabled(!uiState.seriesTabEnabled)) }
+    )
+    if (uiState.seriesTabEnabled) {
+        SettingsToggleRow(
+            title = "${stringResource(R.string.nav_series)}: ${stringResource(R.string.layout_show_hero)}",
+            subtitle = stringResource(R.string.layout_show_hero_sub),
+            checked = uiState.seriesHeroSectionEnabled,
+            onToggle = {
+                onEvent(
+                    LayoutSettingsEvent.SetScopedHeroEnabled(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
+                        !uiState.seriesHeroSectionEnabled
+                    )
+                )
+            }
+        )
+        ScopedCatalogsConfigRow(
+            title = "${stringResource(R.string.nav_series)} — ${stringResource(R.string.layout_section_scope)}",
+            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
+            catalogs = uiState.availableCatalogs.filter {
+                it.key.contains("_series_", ignoreCase = true) || it.key.contains("_tv_", ignoreCase = true)
+            },
+            disabledKeys = uiState.seriesDisabledCatalogKeys,
+            onToggleCatalog = { key ->
+                onEvent(
+                    LayoutSettingsEvent.ToggleScopedCatalogKey(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
+                        key
+                    )
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun ScopedCatalogsConfigRow(
+    title: String,
+    scope: com.nuvio.tv.ui.screens.home.HomeTabScope,
+    catalogs: List<CatalogInfo>,
+    disabledKeys: Set<String>,
+    onToggleCatalog: (String) -> Unit
+) {
+    if (catalogs.isEmpty()) return
+    var showDialog by remember(scope) { mutableStateOf(false) }
+    val enabledCount = catalogs.count { it.key !in disabledKeys }
+    SettingsActionRow(
+        title = title,
+        subtitle = "$enabledCount / ${catalogs.size}",
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        NuvioDialog(
+            onDismiss = { showDialog = false },
+            title = title,
+            width = 540.dp,
+            suppressFirstKeyUp = false
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
+                catalogs.take(12).forEach { catalog ->
+                    val enabled = catalog.key !in disabledKeys
+                    SettingsToggleRow(
+                        title = catalog.name,
+                        subtitle = catalog.addonName,
+                        checked = enabled,
+                        onToggle = { onToggleCatalog(catalog.key) }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -90,6 +91,13 @@ data class LayoutSettingsUiState(
     val hideUnreleasedContent: Boolean = false,
     val hideUnreleasedCountry: String = "",
     val hideUnreleasedReleaseType: com.nuvio.tv.core.util.RegionalReleaseType = com.nuvio.tv.core.util.RegionalReleaseType.ALL,
+    val moviesTabEnabled: Boolean = false,
+    val seriesTabEnabled: Boolean = false,
+    val editingScope: com.nuvio.tv.ui.screens.home.HomeTabScope = com.nuvio.tv.ui.screens.home.HomeTabScope.HOME,
+    val moviesHeroSectionEnabled: Boolean = true,
+    val seriesHeroSectionEnabled: Boolean = true,
+    val moviesDisabledCatalogKeys: Set<String> = emptySet(),
+    val seriesDisabledCatalogKeys: Set<String> = emptySet(),
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
@@ -162,6 +170,11 @@ sealed class LayoutSettingsEvent {
     data class SetHideUnreleasedContent(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHideUnreleasedCountry(val countryCode: String) : LayoutSettingsEvent()
     data class SetHideUnreleasedReleaseType(val releaseType: com.nuvio.tv.core.util.RegionalReleaseType) : LayoutSettingsEvent()
+    data class SetMoviesTabEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetSeriesTabEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetEditingScope(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope) : LayoutSettingsEvent()
+    data class SetScopedHeroEnabled(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val enabled: Boolean) : LayoutSettingsEvent()
+    data class ToggleScopedCatalogKey(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String) : LayoutSettingsEvent()
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
@@ -426,6 +439,36 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.moviesTabEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(moviesTabEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.seriesTabEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(seriesTabEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedHeroSectionEnabled(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(moviesHeroSectionEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedHeroSectionEnabled(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(seriesHeroSectionEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedDisabledCatalogKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(moviesDisabledCatalogKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedDisabledCatalogKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(seriesDisabledCatalogKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.showFullReleaseDate.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(showFullReleaseDate = enabled) }
             }
@@ -549,6 +592,13 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetHideUnreleasedContent -> setHideUnreleasedContent(event.enabled)
             is LayoutSettingsEvent.SetHideUnreleasedCountry -> setHideUnreleasedCountry(event.countryCode)
             is LayoutSettingsEvent.SetHideUnreleasedReleaseType -> setHideUnreleasedReleaseType(event.releaseType)
+            is LayoutSettingsEvent.SetMoviesTabEnabled -> setMoviesTabEnabled(event.enabled)
+            is LayoutSettingsEvent.SetSeriesTabEnabled -> setSeriesTabEnabled(event.enabled)
+            is LayoutSettingsEvent.SetEditingScope -> updateUiStateIfChanged { it.copy(editingScope = event.scope) }
+            is LayoutSettingsEvent.SetScopedHeroEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setScopedHeroSectionEnabled(event.scope, event.enabled)
+            }
+            is LayoutSettingsEvent.ToggleScopedCatalogKey -> toggleScopedCatalogKey(event.scope, event.catalogKey)
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)
@@ -964,6 +1014,28 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.setHideUnreleasedReleaseType(releaseType)
             homeCatalogSettingsSyncService.triggerPush()
+        }
+    }
+
+    private fun setMoviesTabEnabled(enabled: Boolean) {
+        if (_uiState.value.moviesTabEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setMoviesTabEnabled(enabled)
+        }
+    }
+
+    private fun setSeriesTabEnabled(enabled: Boolean) {
+        if (_uiState.value.seriesTabEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setSeriesTabEnabled(enabled)
+        }
+    }
+
+    private fun toggleScopedCatalogKey(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, catalogKey: String) {
+        viewModelScope.launch {
+            val currentDisabled = layoutPreferenceDataStore.scopedDisabledCatalogKeys(scope).first()
+            val updated = if (catalogKey in currentDisabled) currentDisabled - catalogKey else currentDisabled + catalogKey
+            layoutPreferenceDataStore.setScopedDisabledCatalogKeys(scope, updated)
         }
     }
 
