@@ -1410,8 +1410,22 @@ class PluginRuntime @Inject constructor() {
 
     private fun parseJsonResults(json: String): List<LocalScraperResult> {
         return try {
-            val listType = object : com.google.gson.reflect.TypeToken<List<Map<String, Any?>>>() {}.type
-            val results: List<Map<String, Any?>>? = gson.fromJson(json, listType)
+            val trimmed = json.trim()
+            val results: List<Map<String, Any?>>?
+            val dynamicPresentation: com.nuvio.tv.domain.model.PluginStreamPresentation?
+            if (trimmed.startsWith("{")) {
+                val objType = object : com.google.gson.reflect.TypeToken<Map<String, Any?>>() {}.type
+                val wrapper: Map<String, Any?>? = gson.fromJson(trimmed, objType)
+                @Suppress("UNCHECKED_CAST")
+                results = wrapper?.get("streams") as? List<Map<String, Any?>>
+                dynamicPresentation = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizePresentation(
+                    wrapper?.get("presentation") as? Map<*, *>
+                )
+            } else {
+                val listType = object : com.google.gson.reflect.TypeToken<List<Map<String, Any?>>>() {}.type
+                results = gson.fromJson(trimmed, listType)
+                dynamicPresentation = null
+            }
             results?.mapNotNull { item ->
                 // Handle URL - could be string or object with url property
                 val urlValue = item["url"]
@@ -1451,7 +1465,14 @@ class PluginRuntime @Inject constructor() {
                         .toStreamAudioDelayMs(),
                     audioDelayLanguage = ((item["behaviorHints"] as? Map<*, *>)?.get("audioDelayLanguage") as? String)
                         .toStreamAudioDelayLanguage(),
-                    clearKeys = (item["behaviorHints"] as? Map<*, *>)?.get("clearKeys").toStreamClearKeys()
+                    clearKeys = (item["behaviorHints"] as? Map<*, *>)?.get("clearKeys").toStreamClearKeys(),
+                    sectionId = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeId(
+                        item["sectionId"] as? String
+                    ),
+                    pluginBadges = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeBadges(
+                        item["badges"] as? List<*>
+                    ),
+                    presentation = dynamicPresentation
                 )
             }?.filter { it.url.isNotBlank() } ?: emptyList()
         } catch (e: Exception) {

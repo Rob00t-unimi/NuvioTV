@@ -63,8 +63,42 @@ data class ScraperManifestInfo(
     val formats: List<String>? = null,
     val supportedFormats: List<String>? = null,
     val supportsExternalPlayer: Boolean? = null,
-    val limited: Boolean? = null
+    val limited: Boolean? = null,
+    val streamPresentation: PluginStreamPresentationRaw? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class PluginStreamSectionRaw(
+    val id: String? = null,
+    val title: String? = null,
+    val accentColor: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PluginStreamPresentationRaw(
+    val sortMode: String? = null,
+    val cardStyle: String? = null,
+    val accentColor: String? = null,
+    val sections: List<PluginStreamSectionRaw>? = null,
+    val tabs: List<PluginStreamSectionRaw>? = null
+) {
+    fun toSanitized(): PluginStreamPresentation? {
+        return PluginStreamPresentationSanitizer.sanitizePresentation(
+            mapOf(
+                "sortMode" to sortMode,
+                "cardStyle" to cardStyle,
+                "accentColor" to accentColor,
+                "sections" to (sections ?: tabs).orEmpty().map { sec ->
+                    mapOf(
+                        "id" to sec.id,
+                        "title" to sec.title,
+                        "accentColor" to sec.accentColor
+                    )
+                }
+            )
+        )
+    }
+}
 
 /**
  * Installed scraper info with runtime state
@@ -82,7 +116,8 @@ data class ScraperInfo(
     val contentLanguage: List<String>,
     val repositoryId: String,
     val formats: List<String>?,
-    val type: RepositoryType = RepositoryType.NUVIO_JS
+    val type: RepositoryType = RepositoryType.NUVIO_JS,
+    val streamPresentation: PluginStreamPresentation? = null
 ) {
     fun supportsType(type: String): Boolean {
         val normalizedType = normalizePluginType(type)
@@ -115,7 +150,10 @@ data class LocalScraperResult(
     val subtitles: List<Subtitle> = emptyList(),
     val audioDelayMs: Int? = null,
     val audioDelayLanguage: String? = null,
-    val clearKeys: String? = null
+    val clearKeys: String? = null,
+    val sectionId: String? = null,
+    val pluginBadges: List<PluginStreamBadge> = emptyList(),
+    val presentation: PluginStreamPresentation? = null
 )
 
 /**

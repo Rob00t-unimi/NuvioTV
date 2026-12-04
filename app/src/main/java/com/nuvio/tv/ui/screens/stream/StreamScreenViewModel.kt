@@ -346,6 +346,7 @@ class StreamScreenViewModel @Inject constructor(
     fun onEvent(event: StreamScreenEvent) {
         when (event) {
             is StreamScreenEvent.OnAddonFilterSelected -> filterByAddon(event.addonName)
+            is StreamScreenEvent.OnPluginSectionFilterSelected -> filterByPluginSection(event.sectionId)
             is StreamScreenEvent.OnStreamSelected -> {
                 usenetSelectionStarted = true
                 cancelStreamsLoad()
@@ -720,11 +721,10 @@ class StreamScreenViewModel @Inject constructor(
                 }
 
                 val currentFilter = _uiState.value.selectedAddonFilter
-                val fullFiltered = groupStreamsByProvider(if (currentFilter == null) {
-                    allStreams
-                } else {
-                    allStreams.filter { it.addonName == currentFilter }
-                })
+                val currentSectionFilter = _uiState.value.selectedPluginSectionFilter
+                val availableSections = resolveAvailablePluginSections(allStreams, currentFilter)
+                val validSection = currentSectionFilter?.takeIf { id -> availableSections.any { it.id == id } }
+                val fullFiltered = computeFilteredStreams(allStreams, currentFilter, validSection)
                 streamFilterFullList = fullFiltered
                 val currentPageSize = _uiState.value.filteredStreams.size
                 val isFirstLoad = currentPageSize == 0
@@ -739,6 +739,8 @@ class StreamScreenViewModel @Inject constructor(
                         isLoading = false,
                         addonStreams = mergedAddonStreams,
                         allStreams = allStreams,
+                        availablePluginSections = availableSections,
+                        selectedPluginSectionFilter = validSection,
                         filteredStreams = paginatedStreams,
                         availableAddons = availableAddons,
                         sourceChips = mergeSourceChipStatuses(
@@ -1349,17 +1351,41 @@ class StreamScreenViewModel @Inject constructor(
         }
     }
 
+    private fun resolveAvailablePluginSections(
+        allStreams: List<Stream>,
+        addonFilter: String?
+    ): List<com.nuvio.tv.domain.model.PluginStreamSection> {
+        val scoped = if (addonFilter == null) allStreams else allStreams.filter { it.addonName == addonFilter }
+        val seen = HashSet<String>()
+        return scoped.asSequence()
+            .mapNotNull { it.pluginPresentation }
+            .flatMap { it.sections.asSequence() }
+            .filter { seen.add(it.id) }
+            .take(com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.MAX_SECTIONS)
+            .toList()
+    }
+
+    private fun computeFilteredStreams(
+        allStreams: List<Stream>,
+        addonFilter: String?,
+        sectionFilter: String?
+    ): List<Stream> {
+        val byAddon = if (addonFilter == null) allStreams else allStreams.filter { it.addonName == addonFilter }
+        val bySection = if (sectionFilter == null) byAddon else byAddon.filter { it.pluginSectionId == sectionFilter }
+        val preserveOrder = bySection.any {
+            it.pluginPresentation?.sortMode == com.nuvio.tv.domain.model.PluginStreamSortMode.PRESERVE_PLUGIN_ORDER
+        }
+        return if (preserveOrder) bySection else groupStreamsByProvider(bySection)
+    }
+
     private fun filterByAddon(addonName: String?) {
         streamFilterExpandJob?.cancel()
         updateUiStateIfChanged { state ->
             if (state.selectedAddonFilter == addonName) {
                 return@updateUiStateIfChanged state
             }
-            val fullFiltered = groupStreamsByProvider(if (addonName == null) {
-                state.allStreams
-            } else {
-                state.allStreams.filter { it.addonName == addonName }
-            })
+            val sections = resolveAvailablePluginSections(state.allStreams, addonName)
+            val fullFiltered = computeFilteredStreams(state.allStreams, addonName, null)
             streamFilterFullList = fullFiltered
             val paginatedStreams = if (fullFiltered.size > STREAM_FILTER_PAGE_SIZE) {
                 fullFiltered.subList(0, STREAM_FILTER_PAGE_SIZE)
@@ -1368,6 +1394,28 @@ class StreamScreenViewModel @Inject constructor(
             }
             state.copy(
                 selectedAddonFilter = addonName,
+                selectedPluginSectionFilter = null,
+                availablePluginSections = sections,
+                filteredStreams = paginatedStreams
+            )
+        }
+    }
+
+    private fun filterByPluginSection(sectionId: String?) {
+        streamFilterExpandJob?.cancel()
+        updateUiStateIfChanged { state ->
+            if (state.selectedPluginSectionFilter == sectionId) {
+                return@updateUiStateIfChanged state
+            }
+            val fullFiltered = computeFilteredStreams(state.allStreams, state.selectedAddonFilter, sectionId)
+            streamFilterFullList = fullFiltered
+            val paginatedStreams = if (fullFiltered.size > STREAM_FILTER_PAGE_SIZE) {
+                fullFiltered.subList(0, STREAM_FILTER_PAGE_SIZE)
+            } else {
+                fullFiltered
+            }
+            state.copy(
+                selectedPluginSectionFilter = sectionId,
                 filteredStreams = paginatedStreams
             )
         }
