@@ -98,6 +98,9 @@ data class LayoutSettingsUiState(
     val seriesHeroSectionEnabled: Boolean = true,
     val moviesDisabledCatalogKeys: Set<String> = emptySet(),
     val seriesDisabledCatalogKeys: Set<String> = emptySet(),
+    val availableTraktSections: List<CatalogInfo> = emptyList(),
+    val moviesTraktSectionKeys: Set<String> = emptySet(),
+    val seriesTraktSectionKeys: Set<String> = emptySet(),
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
@@ -175,6 +178,7 @@ sealed class LayoutSettingsEvent {
     data class SetEditingScope(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope) : LayoutSettingsEvent()
     data class SetScopedHeroEnabled(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val enabled: Boolean) : LayoutSettingsEvent()
     data class ToggleScopedCatalogKey(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String) : LayoutSettingsEvent()
+    data class ToggleScopedTraktSectionKey(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val sectionKey: String) : LayoutSettingsEvent()
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
@@ -203,6 +207,7 @@ class LayoutSettingsViewModel @Inject constructor(
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val addonRepository: AddonRepository,
     private val metaRepository: com.nuvio.tv.domain.repository.MetaRepository,
+    private val libraryRepository: com.nuvio.tv.domain.repository.LibraryRepository,
     private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService
 ) : ViewModel() {
 
@@ -469,6 +474,28 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.scopedTraktSectionKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(moviesTraktSectionKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedTraktSectionKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(seriesTraktSectionKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            libraryRepository.listTabs.collectLatest { tabs ->
+                val sections = tabs.map { tab ->
+                    CatalogInfo(
+                        key = tab.key,
+                        name = tab.title,
+                        addonName = "Trakt"
+                    )
+                }
+                updateUiStateIfChanged { it.copy(availableTraktSections = sections) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.showFullReleaseDate.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(showFullReleaseDate = enabled) }
             }
@@ -599,6 +626,9 @@ class LayoutSettingsViewModel @Inject constructor(
                 layoutPreferenceDataStore.setScopedHeroSectionEnabled(event.scope, event.enabled)
             }
             is LayoutSettingsEvent.ToggleScopedCatalogKey -> toggleScopedCatalogKey(event.scope, event.catalogKey)
+            is LayoutSettingsEvent.ToggleScopedTraktSectionKey -> viewModelScope.launch {
+                layoutPreferenceDataStore.toggleScopedTraktSectionKey(event.scope, event.sectionKey)
+            }
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)

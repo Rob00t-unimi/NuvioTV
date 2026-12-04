@@ -41,6 +41,10 @@ class LibraryPreferences @Inject constructor(
     private val pendingUpsertKeysKey = stringSetPreferencesKey("library_pending_upserts")
     private val pendingDeleteKeysKey = stringSetPreferencesKey("library_pending_deletes")
     private val mutationRevisionKey = longPreferencesKey("library_mutation_revision")
+    private val hiddenTraktListKeysKey = stringSetPreferencesKey("trakt_hidden_list_keys")
+    private val importedTraktListsKey = stringSetPreferencesKey("trakt_imported_public_lists")
+    private val scopedMoviesTraktKeysKey = stringSetPreferencesKey("trakt_scoped_movies_keys")
+    private val scopedSeriesTraktKeysKey = stringSetPreferencesKey("trakt_scoped_series_keys")
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
         factory.get(profileId, FEATURE)
@@ -85,6 +89,57 @@ class LibraryPreferences @Inject constructor(
     suspend fun setLastSelectedType(key: String) {
         store().edit { preferences ->
             preferences[lastSelectedTypeKey] = key
+        }
+    }
+
+    val hiddenTraktListKeys: Flow<Set<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { preferences ->
+            preferences[hiddenTraktListKeysKey].orEmpty()
+        }
+    }
+
+    suspend fun setTraktListVisible(key: String, visible: Boolean) {
+        store().edit { preferences ->
+            val current = preferences[hiddenTraktListKeysKey].orEmpty()
+            preferences[hiddenTraktListKeysKey] = if (visible) current - key else current + key
+        }
+    }
+
+    val importedTraktListSpecs: Flow<Set<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { preferences ->
+            preferences[importedTraktListsKey].orEmpty()
+        }
+    }
+
+    suspend fun addImportedTraktList(spec: String) {
+        store().edit { preferences ->
+            preferences[importedTraktListsKey] = preferences[importedTraktListsKey].orEmpty() + spec
+        }
+    }
+
+    suspend fun removeImportedTraktList(spec: String) {
+        store().edit { preferences ->
+            preferences[importedTraktListsKey] = preferences[importedTraktListsKey].orEmpty() - spec
+        }
+    }
+
+    val scopedMoviesTraktKeys: Flow<Set<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { preferences ->
+            preferences[scopedMoviesTraktKeysKey].orEmpty()
+        }
+    }
+
+    val scopedSeriesTraktKeys: Flow<Set<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { preferences ->
+            preferences[scopedSeriesTraktKeysKey].orEmpty()
+        }
+    }
+
+    suspend fun toggleScopedTraktKey(isMovies: Boolean, key: String) {
+        val prefKey = if (isMovies) scopedMoviesTraktKeysKey else scopedSeriesTraktKeysKey
+        store().edit { preferences ->
+            val current = preferences[prefKey].orEmpty()
+            preferences[prefKey] = if (key in current) current - key else current + key
         }
     }
 

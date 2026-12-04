@@ -139,6 +139,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val seriesCatalogOrderKeysKey = stringPreferencesKey("series_catalog_order_keys")
     private val moviesDisabledCatalogKeysKey = stringPreferencesKey("movies_disabled_catalog_keys")
     private val seriesDisabledCatalogKeysKey = stringPreferencesKey("series_disabled_catalog_keys")
+    private val moviesTraktKeysKey = stringPreferencesKey("movies_trakt_section_keys")
+    private val seriesTraktKeysKey = stringPreferencesKey("series_trakt_section_keys")
     private val showFullReleaseDateKey = booleanPreferencesKey("show_full_release_date")
     private val memoryOnlyVerticalScrollKey = booleanPreferencesKey("memory_only_vertical_scroll")
     private val smoothBringIntoViewEnabledKey = booleanPreferencesKey("smooth_bring_into_view_enabled")
@@ -483,6 +485,13 @@ class LayoutPreferenceDataStore @Inject constructor(
             com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> disabledHomeCatalogKeys.map { it.toSet() }
             com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesDisabledCatalogKeysKey]).toSet() }
             com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesDisabledCatalogKeysKey]).toSet() }
+        }
+
+    fun scopedTraktSectionKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Set<String>> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> kotlinx.coroutines.flow.flowOf(emptySet())
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesTraktKeysKey]).toSet() }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesTraktKeysKey]).toSet() }
         }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
@@ -1009,6 +1018,21 @@ class LayoutPreferenceDataStore @Inject constructor(
                 if (normalized.isEmpty()) prefs.remove(seriesDisabledCatalogKeysKey)
                 else prefs[seriesDisabledCatalogKeysKey] = gson.toJson(normalized)
             }
+        }
+    }
+
+    suspend fun toggleScopedTraktSectionKey(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, key: String) {
+        val prefKey = when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> return
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> moviesTraktKeysKey
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> seriesTraktKeysKey
+        }
+        store().edit { prefs ->
+            val current = parseCatalogKeys(prefs[prefKey]).toMutableSet()
+            if (key in current) current.remove(key) else current.add(key)
+            val normalized = normalizeCatalogOrderKeys(current.toList())
+            if (normalized.isEmpty()) prefs.remove(prefKey)
+            else prefs[prefKey] = gson.toJson(normalized)
         }
     }
 

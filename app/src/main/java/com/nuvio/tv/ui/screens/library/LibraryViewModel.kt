@@ -124,6 +124,8 @@ data class LibraryUiState(
     val cloudSearchQuery: String = "",
     val resolvingCloudFileKey: String? = null,
     val cloudLibrarySettingsVersion: Long = 0L,
+    val allTraktTabs: List<LibraryListTab> = emptyList(),
+    val hiddenTraktListKeys: Set<String> = emptySet(),
     val listTabs: List<LibraryListTab> = emptyList(),
     val availableTypeTabs: List<LibraryTypeTab> = emptyList(),
     val availableSortOptions: List<LibrarySortOption> = emptyList(),
@@ -194,6 +196,7 @@ class LibraryViewModel @Inject constructor(
         posterOptions.bind(viewModelScope)
         observeLayoutPreferences()
         observeLibraryData()
+        observeTraktVisibilityPreferences()
         observeProviderSortOrder()
         viewModelScope.launch {
             profileManager.activeProfileId.collect { profileId ->
@@ -712,7 +715,12 @@ class LibraryViewModel @Inject constructor(
                         sourceMode = sourceMode,
                         listManagement = sourceMode.providerId?.let(trackingProviderRegistry::provider)?.listManager?.capabilities,
                         allItems = items,
-                        listTabs = listTabs,
+                        allTraktTabs = if (sourceMode == LibrarySourceMode.TRAKT) listTabs else emptyList(),
+                        listTabs = if (sourceMode == LibrarySourceMode.TRAKT) {
+                            listTabs.filter { it.key !in current.hiddenTraktListKeys }
+                        } else {
+                            listTabs
+                        },
                         availableSortOptions = sortOptions,
                         selectedTypeTab = nextSelectedType,
                         selectedListKey = nextSelectedList,
@@ -726,6 +734,70 @@ class LibraryViewModel @Inject constructor(
                     updated.withVisibleItems().withVisibleCloudItems()
                 }
             }
+        }
+    }
+
+    private fun observeTraktVisibilityPreferences() {
+        viewModelScope.launch {
+            libraryPreferences.hiddenTraktListKeys
+                .distinctUntilChanged()
+                .collectLatest { hiddenKeys ->
+                    _uiState.update { current ->
+                        if (current.sourceMode != LibrarySourceMode.TRAKT) {
+                            current.copy(hiddenTraktListKeys = hiddenKeys)
+                        } else {
+                            val filteredTabs = current.allTraktTabs.filter { it.key !in hiddenKeys }
+                            val nextSelected = current.selectedListKey
+                                ?.takeIf { key -> filteredTabs.any { it.key == key } }
+                                ?: filteredTabs.firstOrNull()?.key
+                            current.copy(
+                                hiddenTraktListKeys = hiddenKeys,
+                                listTabs = filteredTabs,
+                                selectedListKey = nextSelected
+                            ).withVisibleItems()
+                        }
+                    }
+                }
+        }
+    }
+
+    fun onToggleTraktListVisibility(listKey: String) {
+        val currentlyHidden = listKey in _uiState.value.hiddenTraktListKeys
+        viewModelScope.launch {
+            libraryPreferences.setTraktListVisible(listKey, visible = currentlyHidden)
+        }
+    }
+
+    fun onImportTraktPublicList(rawInput: String) {
+        val parsed = com.nuvio.tv.data.repository.TraktPublicListUrlParser.parse(rawInput)
+        if (parsed == null) {
+            setError(context.getString(R.string.library_import_public_list_invalid))
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(pendingOperation = true, errorMessage = null) }
+            runCatching {
+                libraryPreferences.addImportedTraktList(parsed.toStorageSpec())
+                libraryRepository.refreshNow()
+            }.onFailure { error ->
+                setError(error.message ?: context.getString(R.string.library_error_refresh_failed))
+            }
+            _uiState.update { it.copy(pendingOperation = false) }
+        }
+    }
+
+    fun onRemoveImportedTraktList(listKey: String) {
+        val spec = listKey.removePrefix(com.nuvio.tv.data.repository.TraktLibraryService.IMPORTED_KEY_PREFIX)
+        if (spec == listKey) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(pendingOperation = true, errorMessage = null) }
+            runCatching {
+                libraryPreferences.removeImportedTraktList(spec)
+                libraryRepository.refreshNow()
+            }.onFailure { error ->
+                setError(error.message ?: context.getString(R.string.library_error_refresh_failed))
+            }
+            _uiState.update { it.copy(pendingOperation = false) }
         }
     }
 

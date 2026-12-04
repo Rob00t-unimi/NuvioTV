@@ -111,11 +111,51 @@ class HomeViewModel @Inject constructor(
                 layoutPreferenceDataStore.scopedHeroSectionEnabled(scope).distinctUntilChanged(),
                 layoutPreferenceDataStore.scopedCatalogOrderKeys(scope).distinctUntilChanged(),
                 layoutPreferenceDataStore.scopedDisabledCatalogKeys(scope).distinctUntilChanged(),
-            ) { heroEnabled, orderKeys, disabledKeys ->
+                layoutPreferenceDataStore.scopedTraktSectionKeys(scope).distinctUntilChanged(),
+                libraryRepository.listTabs,
+                libraryRepository.libraryItems,
+            ) { args ->
+                val heroEnabled = args[0] as Boolean
+                @Suppress("UNCHECKED_CAST")
+                val orderKeys = args[1] as List<String>
+                @Suppress("UNCHECKED_CAST")
+                val disabledKeys = args[2] as Set<String>
+                @Suppress("UNCHECKED_CAST")
+                val enabledTraktKeys = args[3] as Set<String>
+                @Suppress("UNCHECKED_CAST")
+                val listTabs = args[4] as List<com.nuvio.tv.domain.model.LibraryListTab>
+                @Suppress("UNCHECKED_CAST")
+                val libraryItems = args[5] as List<com.nuvio.tv.domain.model.LibraryEntry>
+
+                val apiType = if (scope == HomeTabScope.MOVIES) "movie" else "series"
+                val extraRows = if (enabledTraktKeys.isEmpty()) {
+                    emptyList()
+                } else {
+                    listTabs.filter { it.key in enabledTraktKeys }.mapNotNull { tab ->
+                        val items = libraryItems
+                            .filter { tab.key in it.listKeys && scope.matchesApiType(it.type) }
+                            .map { it.toMetaPreview() }
+                        if (items.isEmpty()) {
+                            null
+                        } else {
+                            CatalogRow(
+                                addonId = "trakt",
+                                addonName = "Trakt",
+                                addonBaseUrl = "",
+                                catalogId = tab.key,
+                                catalogName = tab.title,
+                                type = com.nuvio.tv.domain.model.ContentType.fromString(apiType),
+                                rawType = apiType,
+                                items = items
+                            )
+                        }
+                    }
+                }
                 ScopedHomePrefs(
                     heroEnabled = heroEnabled,
                     orderKeys = orderKeys,
-                    disabledKeys = disabledKeys
+                    disabledKeys = disabledKeys,
+                    extraCatalogRows = extraRows
                 )
             }
         }

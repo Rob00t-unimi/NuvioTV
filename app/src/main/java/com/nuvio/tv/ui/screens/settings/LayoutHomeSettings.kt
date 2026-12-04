@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -419,6 +421,21 @@ internal fun LayoutSidebarSection(
                 )
             }
         )
+        ScopedTraktSectionsConfigRow(
+            title = "${stringResource(R.string.nav_movies)} — ${stringResource(R.string.layout_trakt_sections)}",
+            sections = uiState.availableTraktSections.filter {
+                it.key != com.nuvio.tv.data.repository.TraktLibraryService.HISTORY_SERIES_KEY
+            },
+            selectedKeys = uiState.moviesTraktSectionKeys,
+            onToggleSection = { key ->
+                onEvent(
+                    LayoutSettingsEvent.ToggleScopedTraktSectionKey(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
+                        key
+                    )
+                )
+            }
+        )
     }
     SettingsToggleRow(
         title = stringResource(R.string.layout_show_series_tab),
@@ -456,6 +473,62 @@ internal fun LayoutSidebarSection(
                 )
             }
         )
+        ScopedTraktSectionsConfigRow(
+            title = "${stringResource(R.string.nav_series)} — ${stringResource(R.string.layout_trakt_sections)}",
+            sections = uiState.availableTraktSections.filter {
+                it.key != com.nuvio.tv.data.repository.TraktLibraryService.HISTORY_MOVIES_KEY
+            },
+            selectedKeys = uiState.seriesTraktSectionKeys,
+            onToggleSection = { key ->
+                onEvent(
+                    LayoutSettingsEvent.ToggleScopedTraktSectionKey(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
+                        key
+                    )
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun ScopedTraktSectionsConfigRow(
+    title: String,
+    sections: List<CatalogInfo>,
+    selectedKeys: Set<String>,
+    onToggleSection: (String) -> Unit
+) {
+    if (sections.isEmpty()) return
+    var dialogOpen by remember { mutableStateOf(false) }
+    val selectedCount = sections.count { it.key in selectedKeys }
+    SettingsActionRow(
+        title = title,
+        subtitle = "${selectedCount}/${sections.size}",
+        value = "$selectedCount",
+        onClick = { dialogOpen = true }
+    )
+    if (dialogOpen) {
+        NuvioDialog(
+            onDismiss = { dialogOpen = false },
+            title = title,
+            width = 520.dp,
+            suppressFirstKeyUp = false
+        ) {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(sections, key = { _, item -> "trakt_sec_${item.key}" }) { _, item ->
+                    val enabled = item.key in selectedKeys
+                    SettingsToggleRow(
+                        title = item.name,
+                        subtitle = item.addonName,
+                        checked = enabled,
+                        onToggle = { onToggleSection(item.key) }
+                    )
+                }
+            }
+        }
     }
 }
 

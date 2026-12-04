@@ -3595,4 +3595,12 @@
         <item quantity="one">%d clip</item>
         <item quantity="other">%d clips</item>
     </plurals>
+    <string name="library_trakt_history_movies">History: Movies</string>
+    <string name="library_trakt_history_series">History: TV Series</string>
+    <string name="library_manage_visibility_title">Visible Lists &amp; History</string>
+    <string name="library_import_public_list_title">Import Public Trakt List</string>
+    <string name="library_import_public_list_hint">Trakt URL, user/slug, or ID</string>
+    <string name="library_import_public_list_action">Import</string>
+    <string name="library_import_public_list_invalid">Invalid Trakt list URL or slug</string>
+    <string name="layout_trakt_sections">Trakt &amp; History Rows</string>
 </resources>

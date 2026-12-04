@@ -6,6 +6,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.trakt.traktBestBackdropUrl
 import com.nuvio.tv.core.trakt.traktBestLogoUrl
 import com.nuvio.tv.core.trakt.traktBestPosterUrl
+import com.nuvio.tv.data.local.LibraryPreferences
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.dto.trakt.TraktCreateOrUpdateListRequestDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktIdsDto
@@ -15,7 +16,11 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktListItemsMutationResponseDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktListMovieRequestItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktListShowRequestItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktListSummaryDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktMovieDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktReorderListsRequestDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktShowDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktWatchedMovieItemDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktWatchedShowItemDto
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.model.LibraryListTab
@@ -32,6 +37,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -48,7 +54,8 @@ class TraktLibraryService @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val traktApi: TraktApi,
     private val traktAuthService: TraktAuthService,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    private val libraryPreferences: LibraryPreferences
 ) {
     private data class Snapshot(
         val listTabs: List<LibraryListTab> = emptyList(),
@@ -431,12 +438,35 @@ class TraktLibraryService @Inject constructor(
         )
     }
 
-    private suspend fun fetchSnapshot(): Snapshot {
-        val watchlistEntries = fetchWatchlistEntries()
+    private suspend fun fetchSnapshot(): Snapshot = coroutineScope {
+        val watchlistDeferred = async { fetchWatchlistEntries() }
+        val personalDeferred = async { fetchPersonalLists() }
+        val likedDeferred = async { runCatching { fetchLikedLists() }.getOrDefault(PersonalListFetchResult(emptyList(), emptyMap())) }
+        val importedDeferred = async { runCatching { fetchImportedLists() }.getOrDefault(PersonalListFetchResult(emptyList(), emptyMap())) }
+        val historyMoviesDeferred = async { runCatching { fetchHistoryMoviesEntries() }.getOrDefault(emptyList()) }
+        val historyShowsDeferred = async { runCatching { fetchHistoryShowsEntries() }.getOrDefault(emptyList()) }
 
-        val personalLists = fetchPersonalLists()
-        val personalTabs = personalLists.tabs
-        val personalEntriesByList = personalLists.entriesByList
+        val watchlistEntries = watchlistDeferred.await()
+        val personalLists = personalDeferred.await()
+        val likedLists = likedDeferred.await()
+        val importedLists = importedDeferred.await()
+        val historyMoviesEntries = historyMoviesDeferred.await()
+        val historyShowsEntries = historyShowsDeferred.await()
+
+        val historyMoviesTab = LibraryListTab(
+            key = HISTORY_MOVIES_KEY,
+            title = appContext.getString(R.string.library_trakt_history_movies),
+            type = LibraryListTab.Type.EXTERNAL,
+            supportedContentTypes = setOf("movie"),
+            isMembershipDestination = false
+        )
+        val historyShowsTab = LibraryListTab(
+            key = HISTORY_SERIES_KEY,
+            title = appContext.getString(R.string.library_trakt_history_series),
+            type = LibraryListTab.Type.EXTERNAL,
+            supportedContentTypes = setOf("series"),
+            isMembershipDestination = false
+        )
 
         val tabs = buildList {
             add(
@@ -448,14 +478,26 @@ class TraktLibraryService @Inject constructor(
                     sortHow = "asc"
                 )
             )
-            addAll(personalTabs)
+            addAll(personalLists.tabs)
+            addAll(likedLists.tabs)
+            addAll(importedLists.tabs)
+            add(historyMoviesTab)
+            add(historyShowsTab)
         }
 
         val rawEntriesByList = linkedMapOf<String, List<LibraryEntry>>().apply {
             put(WATCHLIST_KEY, watchlistEntries)
-            personalTabs.forEach { tab ->
-                put(tab.key, personalEntriesByList[tab.key].orEmpty())
+            personalLists.tabs.forEach { tab ->
+                put(tab.key, personalLists.entriesByList[tab.key].orEmpty())
             }
+            likedLists.tabs.forEach { tab ->
+                put(tab.key, likedLists.entriesByList[tab.key].orEmpty())
+            }
+            importedLists.tabs.forEach { tab ->
+                put(tab.key, importedLists.entriesByList[tab.key].orEmpty())
+            }
+            put(HISTORY_MOVIES_KEY, historyMoviesEntries)
+            put(HISTORY_SERIES_KEY, historyShowsEntries)
         }
 
         val membership = mutableMapOf<String, MutableSet<String>>()
@@ -487,7 +529,7 @@ class TraktLibraryService @Inject constructor(
             }
         }
 
-        return Snapshot(
+        Snapshot(
             listTabs = tabs,
             entriesByList = entriesByList,
             allEntries = allEntries,
@@ -546,10 +588,9 @@ class TraktLibraryService @Inject constructor(
             throw IllegalStateException("${appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_personal_lists)} (${response.code()})")
         }
 
-        val personal = response.body().orEmpty()
-            .filter { it.type.equals("personal", ignoreCase = true) }
+        val allUserLists = response.body().orEmpty()
 
-        val tabs = personal.mapNotNull { mapListTab(it) }
+        val tabs = allUserLists.mapNotNull { mapListTab(it) }
         val entriesByList = coroutineScope {
             val semaphore = Semaphore(listFetchConcurrency)
             tabs.map { tab ->
@@ -589,7 +630,144 @@ class TraktLibraryService @Inject constructor(
         )
     }
 
-    private suspend fun fetchPersonalListItems(
+    private suspend fun fetchLikedLists(): PersonalListFetchResult {
+        val likedItems = fetchAllPages { page ->
+            traktAuthService.executeAuthorizedRequest { authHeader ->
+                traktApi.getUserLikedLists(
+                    authorization = authHeader,
+                    page = page
+                )
+            } ?: Response.success(emptyList())
+        }
+
+        val summaries = likedItems.mapNotNull { it.list }
+        val tabs = summaries.mapNotNull { dto ->
+            val traktId = dto.ids?.trakt
+            val slug = dto.ids?.slug
+            val listIdPath = traktId?.toString() ?: slug ?: return@mapNotNull null
+            LibraryListTab(
+                key = LIKED_KEY_PREFIX + listIdPath,
+                title = dto.name?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.library_list_fallback_title),
+                type = LibraryListTab.Type.EXTERNAL,
+                traktListId = traktId,
+                slug = slug,
+                description = dto.description?.takeIf { it.isNotBlank() },
+                privacy = LibraryListPrivacy.fromApi(dto.privacy),
+                sortBy = dto.sortBy?.takeIf { it.isNotBlank() },
+                sortHow = dto.sortHow?.takeIf { it.isNotBlank() },
+                isMembershipDestination = false
+            )
+        }
+        val entriesByList = coroutineScope {
+            val semaphore = Semaphore(listFetchConcurrency)
+            tabs.map { tab ->
+                async {
+                    semaphore.withPermit {
+                        val listIdPath = tab.traktListId?.toString() ?: tab.slug
+                        if (listIdPath.isNullOrBlank()) {
+                            tab.key to emptyList()
+                        } else {
+                            val movies = fetchPublicListItems(listIdPath, "movie", tab.key, tab.sortBy, tab.sortHow)
+                            val shows = fetchPublicListItems(listIdPath, "show", tab.key, tab.sortBy, tab.sortHow)
+                            tab.key to (movies + shows).sortedWith(
+                                compareBy<LibraryEntry> { it.traktRank ?: Int.MAX_VALUE }
+                                    .thenByDescending { it.listedAt }
+                            )
+                        }
+                    }
+                }
+            }.map { it.await() }.toMap()
+        }
+        return PersonalListFetchResult(tabs = tabs, entriesByList = entriesByList)
+    }
+
+    private suspend fun fetchImportedLists(): PersonalListFetchResult {
+        val specs = libraryPreferences.importedTraktListSpecs.first()
+        if (specs.isEmpty()) return PersonalListFetchResult(emptyList(), emptyMap())
+
+        val tabs = mutableListOf<LibraryListTab>()
+        val entriesByList = mutableMapOf<String, List<LibraryEntry>>()
+
+        for (spec in specs) {
+            val parsed = TraktPublicListUrlParser.parse(spec) ?: continue
+            val tabKey = IMPORTED_KEY_PREFIX + spec
+            val summary = when (parsed) {
+                is ParsedTraktPublicList.UserSlug -> traktAuthService.executeAuthorizedRequest { authHeader ->
+                    traktApi.getUserList(authHeader, parsed.username, parsed.listSlug)
+                }?.body()
+                is ParsedTraktPublicList.ListId -> traktAuthService.executeAuthorizedRequest { authHeader ->
+                    traktApi.getPublicList(authHeader, parsed.id)
+                }?.body()
+            }
+            val title = summary?.name?.takeIf { it.isNotBlank() } ?: when (parsed) {
+                is ParsedTraktPublicList.UserSlug -> "${parsed.username}/${parsed.listSlug}"
+                is ParsedTraktPublicList.ListId -> "Trakt #${parsed.id}"
+            }
+            val tab = LibraryListTab(
+                key = tabKey,
+                title = title,
+                type = LibraryListTab.Type.EXTERNAL,
+                traktListId = summary?.ids?.trakt,
+                slug = summary?.ids?.slug,
+                description = summary?.description?.takeIf { it.isNotBlank() },
+                privacy = LibraryListPrivacy.PUBLIC,
+                sortBy = summary?.sortBy?.takeIf { it.isNotBlank() },
+                sortHow = summary?.sortHow?.takeIf { it.isNotBlank() },
+                isMembershipDestination = false
+            )
+            val entries = when (parsed) {
+                is ParsedTraktPublicList.UserSlug -> {
+                    val movies = runCatching {
+                        fetchUserListItems(parsed.username, parsed.listSlug, "movie", tabKey, tab.sortBy, tab.sortHow)
+                    }.getOrDefault(emptyList())
+                    val shows = runCatching {
+                        fetchUserListItems(parsed.username, parsed.listSlug, "show", tabKey, tab.sortBy, tab.sortHow)
+                    }.getOrDefault(emptyList())
+                    movies + shows
+                }
+                is ParsedTraktPublicList.ListId -> {
+                    val movies = runCatching {
+                        fetchPublicListItems(parsed.id, "movie", tabKey, tab.sortBy, tab.sortHow)
+                    }.getOrDefault(emptyList())
+                    val shows = runCatching {
+                        fetchPublicListItems(parsed.id, "show", tabKey, tab.sortBy, tab.sortHow)
+                    }.getOrDefault(emptyList())
+                    movies + shows
+                }
+            }
+            tabs += tab
+            entriesByList[tabKey] = entries.sortedWith(
+                compareBy<LibraryEntry> { it.traktRank ?: Int.MAX_VALUE }
+                    .thenByDescending { it.listedAt }
+            )
+        }
+        return PersonalListFetchResult(tabs = tabs, entriesByList = entriesByList)
+    }
+
+    private suspend fun fetchPublicListItems(
+        listIdPath: String,
+        type: String,
+        listKey: String,
+        sortBy: String?,
+        sortHow: String?
+    ): List<LibraryEntry> {
+        val items = fetchAllPages<TraktListItemDto> { page ->
+            traktAuthService.executeAuthorizedRequest { authHeader ->
+                traktApi.getPublicListItems(
+                    authorization = authHeader,
+                    id = listIdPath,
+                    type = type,
+                    page = page,
+                    sortBy = sortBy?.takeIf { it.isNotBlank() },
+                    sortHow = sortHow?.takeIf { it.isNotBlank() }
+                )
+            } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
+        }
+        return items.mapNotNull { mapListItem(listKey = listKey, item = it) }
+    }
+
+    private suspend fun fetchUserListItems(
+        userId: String,
         listIdPath: String,
         type: String,
         listKey: String,
@@ -600,7 +778,7 @@ class TraktLibraryService @Inject constructor(
             traktAuthService.executeAuthorizedRequest { authHeader ->
                 traktApi.getUserListItems(
                     authorization = authHeader,
-                    id = ME_PATH,
+                    id = userId,
                     listId = listIdPath,
                     type = type,
                     page = page,
@@ -610,6 +788,145 @@ class TraktLibraryService @Inject constructor(
             } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
         }
         return items.mapNotNull { mapListItem(listKey = listKey, item = it) }
+    }
+
+    private suspend fun fetchHistoryMoviesEntries(): List<LibraryEntry> {
+        val items = fetchAllPages<TraktWatchedMovieItemDto> { page ->
+            traktAuthService.executeAuthorizedRequest { authHeader ->
+                traktApi.getWatched(
+                    authorization = authHeader,
+                    type = "movies",
+                    extended = "full,images",
+                    page = page,
+                    limit = 250
+                )
+            } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
+        }
+        val seen = HashSet<String>()
+        return items.mapNotNull { item ->
+            val movie = item.movie ?: return@mapNotNull null
+            mapMovieToEntry(
+                listKey = HISTORY_MOVIES_KEY,
+                movie = movie,
+                listedAtMs = parseIsoToMillis(item.lastWatchedAt ?: item.lastUpdatedAt),
+                rank = null,
+                fallbackItemId = null
+            )
+        }.filter { entry ->
+            seen.add(contentKey(entry.id, entry.type))
+        }.sortedByDescending { it.listedAt }
+    }
+
+    private suspend fun fetchHistoryShowsEntries(): List<LibraryEntry> {
+        val items = fetchAllPages<TraktWatchedShowItemDto> { page ->
+            traktAuthService.executeAuthorizedRequest { authHeader ->
+                traktApi.getWatchedShows(
+                    authorization = authHeader,
+                    extended = "full,images",
+                    page = page,
+                    limit = 250
+                )
+            } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
+        }
+        val seen = HashSet<String>()
+        return items.mapNotNull { item ->
+            val show = item.show ?: return@mapNotNull null
+            mapShowToEntry(
+                listKey = HISTORY_SERIES_KEY,
+                show = show,
+                listedAtMs = parseIsoToMillis(item.lastWatchedAt ?: item.lastUpdatedAt),
+                rank = null,
+                fallbackItemId = null
+            )
+        }.filter { entry ->
+            seen.add(contentKey(entry.id, entry.type))
+        }.sortedByDescending { it.listedAt }
+    }
+
+    private suspend fun fetchPersonalListItems(
+        listIdPath: String,
+        type: String,
+        listKey: String,
+        sortBy: String?,
+        sortHow: String?
+    ): List<LibraryEntry> {
+        return fetchUserListItems(ME_PATH, listIdPath, type, listKey, sortBy, sortHow)
+    }
+
+    private fun mapMovieToEntry(
+        listKey: String,
+        movie: TraktMovieDto,
+        listedAtMs: Long,
+        rank: Int?,
+        fallbackItemId: Long?
+    ): LibraryEntry? {
+        val ids = movie.ids
+        val fallbackId = when {
+            ids?.trakt != null -> "trakt:${ids.trakt}"
+            fallbackItemId != null -> "trakt-item:$fallbackItemId"
+            !movie.title.isNullOrBlank() -> "movie:${movie.title.lowercase()}:${movie.year ?: 0}"
+            else -> null
+        } ?: return null
+        val contentId = normalizeContentId(ids, fallback = fallbackId)
+        if (contentId.isBlank()) return null
+        return LibraryEntry(
+            id = contentId,
+            type = "movie",
+            name = movie.title ?: contentId,
+            poster = movie.images.traktBestPosterUrl(),
+            background = movie.images.traktBestBackdropUrl(),
+            logo = movie.images.traktBestLogoUrl(),
+            description = movie.overview?.takeIf { it.isNotBlank() },
+            releaseInfo = movie.year?.toString() ?: movie.released?.take(4),
+            imdbRating = movie.rating?.toFloat(),
+            genres = movie.genres.orEmpty(),
+            addonBaseUrl = null,
+            listKeys = setOf(listKey),
+            listedAt = listedAtMs,
+            traktRank = rank,
+            imdbId = ids?.imdb?.takeIf { it.isNotBlank() },
+            tmdbId = ids?.tmdb,
+            traktId = ids?.trakt,
+            rawPosterUrl = movie.images.traktBestPosterUrl()
+        )
+    }
+
+    private fun mapShowToEntry(
+        listKey: String,
+        show: TraktShowDto,
+        listedAtMs: Long,
+        rank: Int?,
+        fallbackItemId: Long?
+    ): LibraryEntry? {
+        val ids = show.ids
+        val fallbackId = when {
+            ids?.trakt != null -> "trakt:${ids.trakt}"
+            fallbackItemId != null -> "trakt-item:$fallbackItemId"
+            !show.title.isNullOrBlank() -> "series:${show.title.lowercase()}:${show.year ?: 0}"
+            else -> null
+        } ?: return null
+        val contentId = normalizeContentId(ids, fallback = fallbackId)
+        if (contentId.isBlank()) return null
+        return LibraryEntry(
+            id = contentId,
+            type = "series",
+            name = show.title ?: contentId,
+            poster = show.images.traktBestPosterUrl(),
+            background = show.images.traktBestBackdropUrl(),
+            logo = show.images.traktBestLogoUrl(),
+            description = show.overview?.takeIf { it.isNotBlank() },
+            releaseInfo = show.year?.toString() ?: show.firstAired?.take(4),
+            imdbRating = show.rating?.toFloat(),
+            genres = show.genres.orEmpty(),
+            addonBaseUrl = null,
+            listKeys = setOf(listKey),
+            listedAt = listedAtMs,
+            traktRank = rank,
+            imdbId = ids?.imdb?.takeIf { it.isNotBlank() },
+            tmdbId = ids?.tmdb,
+            traktId = ids?.trakt,
+            rawPosterUrl = show.images.traktBestPosterUrl()
+        )
     }
 
     private fun mapListTab(dto: TraktListSummaryDto): LibraryListTab? {
@@ -626,89 +943,21 @@ class TraktLibraryService @Inject constructor(
             description = dto.description,
             privacy = LibraryListPrivacy.fromApi(dto.privacy),
             sortBy = dto.sortBy,
-            sortHow = dto.sortHow
+            sortHow = dto.sortHow,
+            isMembershipDestination = dto.type.equals("personal", ignoreCase = true)
         )
     }
 
     private fun mapListItem(listKey: String, item: TraktListItemDto): LibraryEntry? {
-        val movie = item.movie
-        val show = item.show
-        val normalizedType = when (item.type?.lowercase()) {
-            "movie" -> "movie"
-            "show" -> "series"
-            else -> return null
-        }
-
-        val mediaTitle = when (normalizedType) {
-            "movie" -> movie?.title
-            else -> show?.title
-        }
-
-        val mediaYear = when (normalizedType) {
-            "movie" -> movie?.year
-            else -> show?.year
-        }
-
-        val ids = when (normalizedType) {
-            "movie" -> movie?.ids
-            else -> show?.ids
-        }
-
-        val images = when (normalizedType) {
-            "movie" -> movie?.images
-            else -> show?.images
-        }
-
-        val overview = when (normalizedType) {
-            "movie" -> movie?.overview
-            else -> show?.overview
-        }
-
-        val releaseDate = when (normalizedType) {
-            "movie" -> movie?.released
-            else -> show?.firstAired
-        }
-
-        val rating = when (normalizedType) {
-            "movie" -> movie?.rating
-            else -> show?.rating
-        }
-
-        val genres = when (normalizedType) {
-            "movie" -> movie?.genres
-            else -> show?.genres
-        }
-
-        val fallbackId = when {
-            ids?.trakt != null -> "trakt:${ids.trakt}"
-            item.id != null -> "trakt-item:${item.id}"
-            !mediaTitle.isNullOrBlank() -> "${normalizedType}:${mediaTitle.lowercase()}:${mediaYear ?: 0}"
+        return when (item.type?.lowercase()) {
+            "movie" -> item.movie?.let {
+                mapMovieToEntry(listKey, it, parseIsoToMillis(item.listedAt), item.rank, item.id)
+            }
+            "show" -> item.show?.let {
+                mapShowToEntry(listKey, it, parseIsoToMillis(item.listedAt), item.rank, item.id)
+            }
             else -> null
-        } ?: return null
-
-        val contentId = normalizeContentId(ids, fallback = fallbackId)
-        if (contentId.isBlank()) return null
-
-        return LibraryEntry(
-            id = contentId,
-            type = normalizedType,
-            name = mediaTitle ?: contentId,
-            poster = images.traktBestPosterUrl(),
-            background = images.traktBestBackdropUrl(),
-            logo = images.traktBestLogoUrl(),
-            description = overview?.takeIf { it.isNotBlank() },
-            releaseInfo = mediaYear?.toString() ?: releaseDate?.take(4),
-            imdbRating = rating?.toFloat(),
-            genres = genres.orEmpty(),
-            addonBaseUrl = null,
-            listKeys = setOf(listKey),
-            listedAt = parseIsoToMillis(item.listedAt),
-            traktRank = item.rank,
-            imdbId = ids?.imdb?.takeIf { it.isNotBlank() },
-            tmdbId = ids?.tmdb,
-            traktId = ids?.trakt,
-            rawPosterUrl = images.traktBestPosterUrl()
-        )
+        }
     }
 
     private suspend fun addToWatchlist(item: LibraryEntryInput) {
@@ -888,6 +1137,10 @@ class TraktLibraryService @Inject constructor(
     companion object {
         const val WATCHLIST_KEY = "watchlist"
         const val PERSONAL_KEY_PREFIX = "personal:"
+        const val LIKED_KEY_PREFIX = "liked:"
+        const val IMPORTED_KEY_PREFIX = "imported:"
+        const val HISTORY_MOVIES_KEY = "trakt_history_movies"
+        const val HISTORY_SERIES_KEY = "trakt_history_series"
         private const val ME_PATH = "me"
     }
 }
