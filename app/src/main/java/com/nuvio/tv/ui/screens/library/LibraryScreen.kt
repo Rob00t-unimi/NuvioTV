@@ -164,8 +164,65 @@ fun LibraryScreen(
         mutableStateOf(serversViewModel.focusedShelfKey?.let { key -> serversViewModel.focusedIndexes[key]?.let { key to it } })
     }
     var lastFocusedPosterKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val visibleItemKeys = remember(uiState.visibleItems) {
-        uiState.visibleItems.map { "${it.type}:${it.id}" }
+    val groupMoviesByCollection by viewModel.groupMoviesByCollection.collectAsState()
+    val collectionRevision by viewModel.movieCollectionGrouper.revision.collectAsState()
+    var activeMovieCollection by remember {
+        mutableStateOf<com.nuvio.tv.core.tmdb.GroupedMediaItem.Collection<LibraryEntry>?>(null)
+    }
+    LaunchedEffect(groupMoviesByCollection, uiState.visibleItems) {
+        if (groupMoviesByCollection) {
+            viewModel.movieCollectionGrouper.prefetchCandidates(
+                uiState.visibleItems
+                    .filter { it.type.equals("movie", ignoreCase = true) || it.type.equals("film", ignoreCase = true) }
+                    .map {
+                        com.nuvio.tv.core.tmdb.MovieLookupCandidate(
+                            contentId = it.id,
+                            imdbId = it.imdbId,
+                            tmdbId = it.tmdbId,
+                        )
+                    },
+            )
+        }
+    }
+    val groupedVisibleItems = remember(uiState.visibleItems, groupMoviesByCollection, collectionRevision) {
+        viewModel.movieCollectionGrouper.groupItems(
+            items = uiState.visibleItems,
+            enabled = groupMoviesByCollection,
+            isMovie = { it.type.equals("movie", ignoreCase = true) || it.type.equals("film", ignoreCase = true) },
+            contentIdOf = { it.id },
+            yearOf = { it.releaseInfo?.take(4)?.toIntOrNull() },
+            posterOf = { it.poster },
+            backdropOf = { it.background },
+        )
+    }
+    activeMovieCollection?.let { col ->
+        com.nuvio.tv.ui.components.MovieCollectionModal(
+            summary = col.summary,
+            movies = col.items.map { entry ->
+                com.nuvio.tv.ui.components.CollectionModalMovie(
+                    id = entry.id,
+                    title = entry.name,
+                    posterUrl = entry.poster,
+                    year = entry.releaseInfo?.take(4)?.toIntOrNull(),
+                    imdbRating = entry.imdbRating,
+                    watched = entry.id in watchedMovieIds,
+                )
+            },
+            onMovieClick = { clicked ->
+                val target = col.items.firstOrNull { it.id == clicked.id }
+                activeMovieCollection = null
+                onNavigateToDetail(clicked.id, target?.type ?: "movie", target?.addonBaseUrl)
+            },
+            onDismiss = { activeMovieCollection = null },
+        )
+    }
+    val visibleItemKeys = remember(groupedVisibleItems) {
+        groupedVisibleItems.map { entry ->
+            when (entry) {
+                is com.nuvio.tv.core.tmdb.GroupedMediaItem.Single -> "${entry.item.type}:${entry.item.id}"
+                is com.nuvio.tv.core.tmdb.GroupedMediaItem.Collection -> "col:${entry.summary.id}"
+            }
+        }
     }
     val visibleItemIndexByKey = remember(visibleItemKeys) {
         visibleItemKeys.withIndex().associate { (index, key) -> key to index }
@@ -484,33 +541,73 @@ fun LibraryScreen(
                 }
             }
 
-            items(uiState.visibleItems, key = { "${it.type}:${it.id}" }) { item ->
-                val focusKey = "${item.type}:${item.id}"
-                val isSeries = item.type.equals("series", ignoreCase = true) || item.type.equals("tv", ignoreCase = true)
-                val previewForLongPress = remember(item) {
-                    item.toMetaPreview().copy(posterShape = PosterShape.POSTER)
-                }
-                GridContentCard(
-                    item = previewForLongPress,
-                    posterCardStyle = posterCardStyle,
-                    isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
-                    focusRequester = posterFocusRequesters[focusKey],
-                    showLabel = true,
-                    onFocused = {
-                        lastFocusedPosterKey = focusKey
-                        viewModel.prefetchMetaOnFocus(item.id, item.type)
-                    },
-                    onClick = {
-                        lastFocusedPosterKey = focusKey
-                        val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
-                        HeroBackdropState.update(backdrop)
-                        onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
-                    },
-                    onLongPress = {
-                        lastFocusedPosterKey = focusKey
-                        viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
+            items(
+                groupedVisibleItems,
+                key = { entry ->
+                    when (entry) {
+                        is com.nuvio.tv.core.tmdb.GroupedMediaItem.Single -> "${entry.item.type}:${entry.item.id}"
+                        is com.nuvio.tv.core.tmdb.GroupedMediaItem.Collection -> "col:${entry.summary.id}"
                     }
-                )
+                }
+            ) { grouped ->
+                when (grouped) {
+                    is com.nuvio.tv.core.tmdb.GroupedMediaItem.Collection -> {
+                        val focusKey = "col:${grouped.summary.id}"
+                        val first = grouped.items.first()
+                        val colPreview = remember(grouped.summary, grouped.items.size) {
+                            first.toMetaPreview().copy(
+                                id = focusKey,
+                                name = grouped.summary.name,
+                                poster = grouped.summary.posterUrl ?: first.poster,
+                                background = grouped.summary.backdropUrl ?: first.background,
+                                releaseInfo = "${grouped.items.size} film",
+                                posterShape = PosterShape.POSTER,
+                            )
+                        }
+                        GridContentCard(
+                            item = colPreview,
+                            posterCardStyle = posterCardStyle,
+                            isWatched = grouped.items.all { it.id in watchedMovieIds },
+                            focusRequester = posterFocusRequesters[focusKey],
+                            showLabel = true,
+                            onFocused = { lastFocusedPosterKey = focusKey },
+                            onClick = {
+                                lastFocusedPosterKey = focusKey
+                                activeMovieCollection = grouped
+                            },
+                            onLongPress = { activeMovieCollection = grouped },
+                        )
+                    }
+                    is com.nuvio.tv.core.tmdb.GroupedMediaItem.Single -> {
+                        val item = grouped.item
+                        val focusKey = "${item.type}:${item.id}"
+                        val isSeries = item.type.equals("series", ignoreCase = true) || item.type.equals("tv", ignoreCase = true)
+                        val previewForLongPress = remember(item) {
+                            item.toMetaPreview().copy(posterShape = PosterShape.POSTER)
+                        }
+                        GridContentCard(
+                            item = previewForLongPress,
+                            posterCardStyle = posterCardStyle,
+                            isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
+                            focusRequester = posterFocusRequesters[focusKey],
+                            showLabel = true,
+                            onFocused = {
+                                lastFocusedPosterKey = focusKey
+                                viewModel.prefetchMetaOnFocus(item.id, item.type)
+                            },
+                            onClick = {
+                                lastFocusedPosterKey = focusKey
+                                val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
+                                HeroBackdropState.update(backdrop)
+                                onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
+                            },
+                            onLongPress = {
+                                lastFocusedPosterKey = focusKey
+                                viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
+                            }
+                        )
+                    }
+                }
             }
         } else if (viewMode == LibraryViewMode.Servers) {
             libraryServerContent(

@@ -177,8 +177,12 @@ class LibraryViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    val movieCollectionGrouper: com.nuvio.tv.core.tmdb.MovieCollectionGrouper
 ) : ViewModel() {
+
+    val groupMoviesByCollection: StateFlow<Boolean> = libraryPreferences.groupMoviesByCollection
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
