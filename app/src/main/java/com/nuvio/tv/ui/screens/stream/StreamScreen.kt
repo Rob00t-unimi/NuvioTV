@@ -1467,15 +1467,16 @@ private fun parseSanitizedHexColor(raw: String?): Color? {
     return Color(argb)
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PluginDeclaredBadgesRow(
     badges: List<com.nuvio.tv.domain.model.PluginStreamBadge>,
     fallbackAccent: Color?
 ) {
-    Row(
+    androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.padding(top = NuvioTheme.spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
     ) {
         val defaultBadgeColor = NuvioTheme.colors.Secondary
         badges.forEach { badge ->
@@ -1493,6 +1494,179 @@ private fun PluginDeclaredBadgesRow(
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaRichStreamCardContent(
+    streamName: String,
+    streamDescription: String?,
+    label: String?,
+    meta: com.nuvio.tv.domain.model.PluginStreamCardMeta,
+    badges: List<com.nuvio.tv.domain.model.PluginStreamBadge>,
+    accentColor: Color?,
+    cardPadding: Dp
+) {
+    val resUpper = meta.resolution?.uppercase().orEmpty()
+    val tileTint = remember(resUpper, accentColor) {
+        when {
+            "4K" in resUpper || "2160" in resUpper || "UHD" in resUpper -> Color(0xFFF59E0B)
+            "1080" in resUpper -> Color(0xFF3B82F6)
+            "720" in resUpper -> Color(0xFF06B6D4)
+            accentColor != null -> accentColor
+            else -> Color(0xFF64748B)
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (accentColor != null) Modifier.background(accentColor.copy(alpha = 0.06f)) else Modifier)
+            .padding(cardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+    ) {
+        val primaryRes = meta.resolution ?: meta.transport?.uppercase()
+        if (!primaryRes.isNullOrBlank()) {
+            Column(
+                modifier = Modifier
+                    .width(68.dp)
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tileTint.copy(alpha = 0.22f))
+                    .border(1.dp, tileTint.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = primaryRes,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = NuvioTheme.colors.TextPrimary,
+                    maxLines = 1
+                )
+                meta.resolutionTag?.takeIf { it.isNotBlank() }?.let { tag ->
+                    Text(
+                        text = tag,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tileTint.copy(alpha = 0.95f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            ) {
+                Text(
+                    text = streamName,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDirection = streamName.contentTextDirection()
+                    ),
+                    color = NuvioTheme.colors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                meta.languageTag?.takeIf { it.isNotBlank() }?.let { lang ->
+                    Box(
+                        modifier = Modifier
+                            .border(1.dp, NuvioTheme.extendedColors.textTertiary.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = lang.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = NuvioTheme.colors.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NuvioTheme.colors.Secondary,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            streamDescription?.takeIf { it.isNotBlank() && it != streamName }?.let { description ->
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        textDirection = description.contentTextDirection()
+                    ),
+                    color = NuvioTheme.extendedColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (badges.isNotEmpty()) {
+                PluginDeclaredBadgesRow(
+                    badges = badges.take(com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.MAX_BADGES_PER_STREAM),
+                    fallbackAccent = accentColor ?: tileTint
+                )
+            }
+        }
+
+        val hasMetrics = !meta.sizeText.isNullOrBlank() || !meta.bitrateText.isNullOrBlank() || meta.seeders != null
+        if (hasMetrics) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                meta.sizeText?.takeIf { it.isNotBlank() }?.let { size ->
+                    Text(
+                        text = size,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = NuvioTheme.colors.TextPrimary,
+                        maxLines = 1
+                    )
+                }
+                meta.bitrateText?.takeIf { it.isNotBlank() }?.let { br ->
+                    Text(
+                        text = br,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTheme.extendedColors.textSecondary,
+                        maxLines = 1
+                    )
+                }
+                meta.seeders?.let { seeds ->
+                    val seedColor = when {
+                        seeds >= 15 -> Color(0xFF22C55E)
+                        seeds >= 5 -> Color(0xFFF59E0B)
+                        else -> Color(0xFFEF4444)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "▲ $seeds",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = seedColor,
+                            maxLines = 1
+                        )
+                        meta.peers?.let { peers ->
+                            Text(
+                                text = "▼ $peers",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NuvioTheme.extendedColors.textTertiary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1576,15 +1750,26 @@ private fun StreamCard(
         },
         scale = CardDefaults.scale(focusedScale = 1f)
     ) {
-    val cardPadding = if (stream.pluginPresentation?.cardStyle == com.nuvio.tv.domain.model.PluginStreamCardStyle.COMPACT) {
-        NuvioTheme.spacing.sm
-    } else {
-        NuvioTheme.spacing.lg
+    val cardPadding = when {
+        stream.pluginCardMeta != null -> NuvioTheme.spacing.md
+        stream.pluginPresentation?.cardStyle == com.nuvio.tv.domain.model.PluginStreamCardStyle.COMPACT -> NuvioTheme.spacing.sm
+        else -> NuvioTheme.spacing.lg
     }
     val pluginAccentColor = remember(stream.pluginPresentation?.accentColor) {
         parseSanitizedHexColor(stream.pluginPresentation?.accentColor)
     }
-    Row(
+    val cardMeta = stream.pluginCardMeta
+    if (cardMeta != null) {
+        MediaRichStreamCardContent(
+            streamName = streamName,
+            streamDescription = streamDescription,
+            label = label,
+            meta = cardMeta,
+            badges = stream.pluginBadges,
+            accentColor = pluginAccentColor,
+            cardPadding = cardPadding
+        )
+    } else Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(

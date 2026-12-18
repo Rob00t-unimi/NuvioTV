@@ -22,13 +22,15 @@ enum class PluginStreamSortMode {
 enum class PluginStreamCardStyle {
     COMPACT,
     STANDARD,
-    DETAILED;
+    DETAILED,
+    MEDIA_RICH;
 
     companion object {
         fun fromRaw(value: String?): PluginStreamCardStyle =
             when (value?.trim()?.lowercase()) {
                 "compact" -> COMPACT
                 "detailed" -> DETAILED
+                "media_rich", "rich" -> MEDIA_RICH
                 else -> STANDARD
             }
     }
@@ -78,6 +80,20 @@ data class PluginStreamBadge(
 )
 
 @Immutable
+data class PluginStreamCardMeta(
+    val resolution: String? = null,
+    val resolutionTag: String? = null,
+    val languageTag: String? = null,
+    val sizeText: String? = null,
+    val bitrateText: String? = null,
+    val seeders: Int? = null,
+    val peers: Int? = null,
+    val transport: String? = null,
+    val sourceId: String? = null,
+    val seasonPack: Boolean? = null
+)
+
+@Immutable
 data class PluginStreamPresentation(
     val sortMode: PluginStreamSortMode = PluginStreamSortMode.DEFAULT,
     val cardStyle: PluginStreamCardStyle = PluginStreamCardStyle.STANDARD,
@@ -87,10 +103,11 @@ data class PluginStreamPresentation(
 
 object PluginStreamPresentationSanitizer {
     const val MAX_SECTIONS = 8
-    const val MAX_BADGES_PER_STREAM = 3
+    const val MAX_BADGES_PER_STREAM = 6
     private const val MAX_ID_LENGTH = 32
     private const val MAX_SECTION_TITLE_LENGTH = 32
     private const val MAX_BADGE_LABEL_LENGTH = 24
+    private const val MAX_META_FIELD_LENGTH = 20
 
     private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
     private val ID_REGEX = Regex("^[A-Za-z0-9_-]{1,$MAX_ID_LENGTH}$")
@@ -157,7 +174,7 @@ object PluginStreamPresentationSanitizer {
         return rawList.asSequence()
             .filterIsInstance<Map<*, *>>()
             .mapNotNull { entry ->
-                val label = sanitizePlainText(entry["label"] as? String, MAX_BADGE_LABEL_LENGTH)
+                val label = sanitizePlainText((entry["label"] as? String) ?: (entry["text"] as? String), MAX_BADGE_LABEL_LENGTH)
                     ?: return@mapNotNull null
                 PluginStreamBadge(
                     label = label,
@@ -167,6 +184,48 @@ object PluginStreamPresentationSanitizer {
             }
             .take(MAX_BADGES_PER_STREAM)
             .toList()
+    }
+
+    fun sanitizeCardMeta(rawMap: Map<*, *>?): PluginStreamCardMeta? {
+        if (rawMap == null) return null
+        val resolution = sanitizePlainText(rawMap["resolution"] as? String, 10)
+        val resolutionTag = sanitizePlainText(rawMap["resolutionTag"] as? String, 8)
+        val languageTag = sanitizePlainText(rawMap["languageTag"] as? String, 10)
+        val sizeText = sanitizePlainText(rawMap["sizeText"] as? String, MAX_META_FIELD_LENGTH)
+        val bitrateText = sanitizePlainText(rawMap["bitrateText"] as? String, MAX_META_FIELD_LENGTH)
+        val seeders = when (val v = rawMap["seeders"]) {
+            is Number -> v.toInt().takeIf { it >= 0 }
+            is String -> v.trim().toIntOrNull()?.takeIf { it >= 0 }
+            else -> null
+        }
+        val peers = when (val v = rawMap["peers"]) {
+            is Number -> v.toInt().takeIf { it >= 0 }
+            is String -> v.trim().toIntOrNull()?.takeIf { it >= 0 }
+            else -> null
+        }
+        val transport = sanitizePlainText(rawMap["transport"] as? String, 12)?.lowercase()
+        val sourceId = sanitizePlainText(rawMap["sourceId"] as? String, 32)?.lowercase()
+        val seasonPack = when (val v = rawMap["seasonPack"]) {
+            is Boolean -> v
+            is String -> v.trim().lowercase().toBooleanStrictOrNull()
+            else -> null
+        }
+        if (resolution == null && resolutionTag == null && languageTag == null &&
+            sizeText == null && bitrateText == null && seeders == null && peers == null &&
+            transport == null && sourceId == null && seasonPack == null
+        ) return null
+        return PluginStreamCardMeta(
+            resolution = resolution,
+            resolutionTag = resolutionTag,
+            languageTag = languageTag,
+            sizeText = sizeText,
+            bitrateText = bitrateText,
+            seeders = seeders,
+            peers = peers,
+            transport = transport,
+            sourceId = sourceId,
+            seasonPack = seasonPack
+        )
     }
 
     fun merge(

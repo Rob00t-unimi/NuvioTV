@@ -153,6 +153,8 @@ data class LocalScraperResult(
     val clearKeys: String? = null,
     val sectionId: String? = null,
     val pluginBadges: List<PluginStreamBadge> = emptyList(),
+    val cardMeta: PluginStreamCardMeta? = null,
+    val bingeGroup: String? = null,
     val presentation: PluginStreamPresentation? = null
 )
 

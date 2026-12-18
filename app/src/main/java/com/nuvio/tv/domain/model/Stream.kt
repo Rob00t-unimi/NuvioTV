@@ -48,6 +48,7 @@ data class Stream(
     val declaredType: String? = null,
     val pluginSectionId: String? = null,
     val pluginBadges: List<PluginStreamBadge> = emptyList(),
+    val pluginCardMeta: PluginStreamCardMeta? = null,
     val pluginPresentation: PluginStreamPresentation? = null
 ) {
     fun isUsenet(): Boolean = !nzbUrl.isNullOrBlank() && url.isNullOrBlank()

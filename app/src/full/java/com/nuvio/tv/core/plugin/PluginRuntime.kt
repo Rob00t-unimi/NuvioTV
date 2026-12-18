@@ -1472,9 +1472,14 @@ class PluginRuntime @Inject constructor() {
                     pluginBadges = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeBadges(
                         item["badges"] as? List<*>
                     ),
+                    cardMeta = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeCardMeta(
+                        item["cardMeta"] as? Map<*, *>
+                    ),
+                    bingeGroup = (item["bingeGroup"] as? String)?.takeIf { it.isNotBlank() }
+                        ?: ((item["behaviorHints"] as? Map<*, *>)?.get("bingeGroup") as? String)?.takeIf { it.isNotBlank() },
                     presentation = dynamicPresentation
                 )
-            }?.filter { it.url.isNotBlank() } ?: emptyList()
+            }?.filter { it.url.isNotBlank() || !it.infoHash.isNullOrBlank() } ?: emptyList()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse results: ${e.message}")
             emptyList()

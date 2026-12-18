@@ -688,7 +688,8 @@ class StreamRepositoryImpl @Inject constructor(
             description = buildDescription(this),
             behaviorHints = StreamBehaviorHints(
                 notWebReady = null,
-                bingeGroup = pluginBingeGroup(scraperId = scraper.id, url = url, name = name, title = title, language = language, quality = quality),
+                bingeGroup = bingeGroup?.takeIf { it.isNotBlank() }
+                    ?: pluginBingeGroup(scraperId = scraper.id, url = url, name = name, title = title, language = language, quality = quality),
                 countryWhitelist = null,
                 proxyHeaders = headers?.let { ProxyHeaders(request = it, response = null) },
                 audioDelayMs = audioDelayMs,
@@ -705,6 +706,7 @@ class StreamRepositoryImpl @Inject constructor(
             declaredType = type,
             pluginSectionId = sectionId,
             pluginBadges = pluginBadges,
+            pluginCardMeta = cardMeta,
             pluginPresentation = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.merge(
                 scraper.streamPresentation,
                 presentation
