@@ -48,10 +48,43 @@ data class SyncCatalogItem(
 )
 
 @Serializable
+data class SyncLibraryDisplayCustomPayload(
+    @SerialName("sort_option") val sortOption: String? = null,
+    @SerialName("hidden_trakt_list_keys") val hiddenTraktListKeys: Set<String> = emptySet(),
+    @SerialName("imported_trakt_list_specs") val importedTraktListSpecs: Set<String> = emptySet(),
+    @SerialName("trakt_list_order") val traktListOrder: List<String> = emptyList(),
+    @SerialName("trakt_list_custom_names") val traktListCustomNames: Map<String, String> = emptyMap(),
+    @SerialName("group_movies_by_collection") val groupMoviesByCollection: Boolean = false,
+    @SerialName("list_sort_orders") val listSortOrders: Map<String, String> = emptyMap(),
+)
+
+@Serializable
 data class SyncHomeCatalogPayload(
     @SerialName("hide_unreleased_content") val hideUnreleasedContent: Boolean = false,
     @SerialName("hide_unreleased_country") val hideUnreleasedCountry: String = "",
     @SerialName("hide_unreleased_release_type") val hideUnreleasedReleaseType: String = "ALL",
+    @SerialName("home_tab_enabled") val homeTabEnabled: Boolean = true,
+    @SerialName("movies_tab_enabled") val moviesTabEnabled: Boolean = false,
+    @SerialName("series_tab_enabled") val seriesTabEnabled: Boolean = false,
+    @SerialName("movies_hero_enabled") val moviesHeroEnabled: Boolean = true,
+    @SerialName("series_hero_enabled") val seriesHeroEnabled: Boolean = true,
+    @SerialName("home_continue_watching_enabled") val homeContinueWatchingEnabled: Boolean = true,
+    @SerialName("movies_continue_watching_enabled") val moviesContinueWatchingEnabled: Boolean = true,
+    @SerialName("series_continue_watching_enabled") val seriesContinueWatchingEnabled: Boolean = true,
+    @SerialName("movies_hero_source_keys") val moviesHeroSourceKeys: Set<String> = emptySet(),
+    @SerialName("series_hero_source_keys") val seriesHeroSourceKeys: Set<String> = emptySet(),
+    @SerialName("scoped_catalog_sort_orders") val scopedCatalogSortOrders: Map<String, String> = emptyMap(),
+    @SerialName("nav_tab_order") val navTabOrder: List<String> = emptyList(),
+    @SerialName("home_catalog_order") val homeCatalogOrder: List<String> = emptyList(),
+    @SerialName("movies_catalog_order") val moviesCatalogOrder: List<String> = emptyList(),
+    @SerialName("series_catalog_order") val seriesCatalogOrder: List<String> = emptyList(),
+    @SerialName("movies_disabled_catalog_keys") val moviesDisabledCatalogKeys: Set<String> = emptySet(),
+    @SerialName("series_disabled_catalog_keys") val seriesDisabledCatalogKeys: Set<String> = emptySet(),
+    @SerialName("scoped_custom_titles") val scopedCustomTitles: Map<String, String> = emptyMap(),
+    @SerialName("home_trakt_section_keys") val homeTraktSectionKeys: Set<String> = emptySet(),
+    @SerialName("movies_trakt_section_keys") val moviesTraktSectionKeys: Set<String> = emptySet(),
+    @SerialName("series_trakt_section_keys") val seriesTraktSectionKeys: Set<String> = emptySet(),
+    @SerialName("library_display_custom") val libraryDisplayCustom: SyncLibraryDisplayCustomPayload? = null,
     val items: List<SyncCatalogItem> = emptyList(),
 )
 
@@ -81,7 +114,8 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private val profileManager: ProfileManager,
     private val addonRepository: AddonRepository,
     private val collectionsDataStore: CollectionsDataStore,
-    private val syncClientIdentity: SyncClientIdentity
+    private val syncClientIdentity: SyncClientIdentity,
+    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
@@ -173,6 +207,7 @@ class HomeCatalogSettingsSyncService @Inject constructor(
             isSyncingFromRemote = true
             try {
                 layoutPreferenceDataStore.applyCatalogSettingsFromRemote(remotePayload)
+                remotePayload.libraryDisplayCustom?.let { libraryPreferences.applyCustomDisplayPayload(it) }
             } finally {
                 isSyncingFromRemote = false
             }
@@ -198,7 +233,8 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private suspend fun loadLocalPayload(): SyncHomeCatalogPayload {
         val addons = addonRepository.getInstalledAddons().first().enabledAddons()
         val collections = collectionsDataStore.getCurrentCollections()
-        return layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(addons, collections)
+        val base = layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(addons, collections)
+        return base.copy(libraryDisplayCustom = libraryPreferences.exportCustomDisplayPayload())
     }
 
     private suspend fun pushPayload(syncScope: HomeCatalogSyncScope, payload: SyncHomeCatalogPayload) {

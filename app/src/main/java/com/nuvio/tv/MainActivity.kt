@@ -51,8 +51,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -627,6 +629,8 @@ open class MainActivity : ComponentActivity() {
                 }.collectAsState(initial = null)
             }
             val discoverLocation = mainUiPrefs.discoverLocation
+            val homeTabEnabled by layoutPreferenceDataStore.homeTabEnabled.collectAsState(initial = true)
+            val navTabOrder by layoutPreferenceDataStore.navTabOrder.collectAsState(initial = emptyList())
             val moviesTabEnabled by layoutPreferenceDataStore.moviesTabEnabled.collectAsState(initial = false)
             val seriesTabEnabled by layoutPreferenceDataStore.seriesTabEnabled.collectAsState(initial = false)
 
@@ -1144,58 +1148,53 @@ open class MainActivity : ComponentActivity() {
                         strNavLibrary,
                         strNavSettings,
                         discoverLocation,
+                        homeTabEnabled,
+                        navTabOrder,
                         moviesTabEnabled,
                         seriesTabEnabled
                     ) {
+                        val centerByKey = linkedMapOf<String, DrawerItem>()
+                        if (homeTabEnabled) {
+                            centerByKey["Home"] = DrawerItem(
+                                route = Screen.Home.route,
+                                label = strNavHome,
+                                icon = Icons.Default.Home
+                            )
+                        }
+                        if (moviesTabEnabled) {
+                            centerByKey["Movies"] = DrawerItem(
+                                route = Screen.Movies.route,
+                                label = strNavMovies,
+                                icon = Icons.Default.Movie
+                            )
+                        }
+                        if (seriesTabEnabled) {
+                            centerByKey["Series"] = DrawerItem(
+                                route = Screen.Series.route,
+                                label = strNavSeries,
+                                icon = Icons.Default.Tv
+                            )
+                        }
+                        if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
+                            centerByKey["Discover"] = DrawerItem(
+                                route = Screen.Discover.route,
+                                label = strNavDiscover,
+                                icon = Icons.Default.Explore
+                            )
+                        }
+                        centerByKey["Search"] = DrawerItem(
+                            route = Screen.Search.route,
+                            label = strNavSearch,
+                            iconRes = R.raw.sidebar_search
+                        )
+                        centerByKey["Library"] = DrawerItem(
+                            route = Screen.Library.route,
+                            label = strNavLibrary,
+                            iconRes = R.raw.sidebar_library
+                        )
                         buildList {
-                            add(
-                                DrawerItem(
-                                    route = Screen.Home.route,
-                                    label = strNavHome,
-                                    icon = Icons.Default.Home
-                                )
-                            )
-                            if (moviesTabEnabled) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Movies.route,
-                                        label = strNavMovies,
-                                        icon = Icons.Default.PlayArrow
-                                    )
-                                )
-                            }
-                            if (seriesTabEnabled) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Series.route,
-                                        label = strNavSeries,
-                                        icon = Icons.Default.Star
-                                    )
-                                )
-                            }
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Discover.route,
-                                        label = strNavDiscover,
-                                        icon = Icons.Default.Explore
-                                    )
-                                )
-                            }
-                            add(
-                                DrawerItem(
-                                    route = Screen.Search.route,
-                                    label = strNavSearch,
-                                    iconRes = R.raw.sidebar_search
-                                )
-                            )
-                            add(
-                                DrawerItem(
-                                    route = Screen.Library.route,
-                                    label = strNavLibrary,
-                                    iconRes = R.raw.sidebar_library
-                                )
-                            )
+                            navTabOrder.forEach { key -> centerByKey.remove(key)?.let(::add) }
+                            addAll(centerByKey.values)
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
@@ -1203,6 +1202,16 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_settings
                                 )
                             )
+                        }
+                    }
+                    LaunchedEffect(homeTabEnabled, currentRoute, drawerItems) {
+                        if (!homeTabEnabled && currentRoute == Screen.Home.route) {
+                            val fallbackRoute = drawerItems.firstOrNull { it.route != Screen.Settings.route }?.route
+                                ?: Screen.Search.route
+                            navController.navigate(fallbackRoute) {
+                                popUpTo(Screen.Home.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
                     val selectedDrawerRoute = drawerItems.firstOrNull { item ->

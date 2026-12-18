@@ -43,6 +43,10 @@ class LibraryPreferences @Inject constructor(
     private val mutationRevisionKey = longPreferencesKey("library_mutation_revision")
     private val hiddenTraktListKeysKey = stringSetPreferencesKey("trakt_hidden_list_keys")
     private val importedTraktListsKey = stringSetPreferencesKey("trakt_imported_public_lists")
+    private val traktListOrderKey = stringPreferencesKey("trakt_list_order")
+    private val traktListCustomNamesKey = stringPreferencesKey("trakt_list_custom_names")
+    private val listSortOrdersKey = stringPreferencesKey("library_list_sort_orders")
+    private val groupMoviesByCollectionKey = booleanPreferencesKey("library_group_movies_by_collection")
     private val scopedMoviesTraktKeysKey = stringSetPreferencesKey("trakt_scoped_movies_keys")
     private val scopedSeriesTraktKeysKey = stringSetPreferencesKey("trakt_scoped_series_keys")
 
@@ -121,6 +125,118 @@ class LibraryPreferences @Inject constructor(
         store().edit { preferences ->
             preferences[importedTraktListsKey] = preferences[importedTraktListsKey].orEmpty() - spec
         }
+    }
+
+    val traktListOrder: Flow<List<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { parseStringList(it[traktListOrderKey]) }
+    }
+
+    val traktListCustomNames: Flow<Map<String, String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { parseStringMap(it[traktListCustomNamesKey]) }
+    }
+
+    val listSortOrders: Flow<Map<String, String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { parseStringMap(it[listSortOrdersKey]) }
+    }
+
+    val groupMoviesByCollection: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { profileId ->
+        factory.get(profileId, FEATURE).data.map { it[groupMoviesByCollectionKey] ?: false }
+    }
+
+    suspend fun setTraktListOrder(order: List<String>) {
+        store().edit { prefs ->
+            val cleaned = order.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isEmpty()) prefs.remove(traktListOrderKey)
+            else prefs[traktListOrderKey] = gson.toJson(cleaned)
+        }
+    }
+
+    suspend fun moveTraktList(key: String, availableKeys: List<String>, delta: Int) {
+        if (delta == 0) return
+        store().edit { prefs ->
+            val current = parseStringList(prefs[traktListOrderKey])
+            val effective = (current.filter { it in availableKeys } + availableKeys.filterNot { it in current })
+                .toMutableList()
+            val idx = effective.indexOf(key)
+            if (idx < 0) return@edit
+            val target = (idx + delta).coerceIn(0, effective.lastIndex)
+            if (target == idx) return@edit
+            effective.add(target, effective.removeAt(idx))
+            prefs[traktListOrderKey] = gson.toJson(effective)
+        }
+    }
+
+    suspend fun setTraktListCustomName(key: String, alias: String) {
+        store().edit { prefs ->
+            val current = parseStringMap(prefs[traktListCustomNamesKey]).toMutableMap()
+            val trimmed = alias.trim()
+            if (trimmed.isEmpty()) current.remove(key) else current[key] = trimmed
+            if (current.isEmpty()) prefs.remove(traktListCustomNamesKey)
+            else prefs[traktListCustomNamesKey] = gson.toJson(current)
+        }
+    }
+
+    suspend fun setListSortOrder(listKey: String, sortOrder: String) {
+        store().edit { prefs ->
+            val current = parseStringMap(prefs[listSortOrdersKey]).toMutableMap()
+            val normalized = sortOrder.trim().uppercase()
+            if (normalized.isEmpty() || normalized == "DEFAULT") current.remove(listKey)
+            else current[listKey] = normalized
+            if (current.isEmpty()) prefs.remove(listSortOrdersKey)
+            else prefs[listSortOrdersKey] = gson.toJson(current)
+        }
+    }
+
+    suspend fun setGroupMoviesByCollection(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[groupMoviesByCollectionKey] = enabled
+        }
+    }
+
+    suspend fun exportCustomDisplayPayload(): com.nuvio.tv.core.sync.SyncLibraryDisplayCustomPayload {
+        val prefs = store().data.first()
+        return com.nuvio.tv.core.sync.SyncLibraryDisplayCustomPayload(
+            sortOption = prefs[sortOptionKey],
+            hiddenTraktListKeys = prefs[hiddenTraktListKeysKey].orEmpty(),
+            importedTraktListSpecs = prefs[importedTraktListsKey].orEmpty(),
+            traktListOrder = parseStringList(prefs[traktListOrderKey]),
+            traktListCustomNames = parseStringMap(prefs[traktListCustomNamesKey]),
+            groupMoviesByCollection = prefs[groupMoviesByCollectionKey] ?: false,
+            listSortOrders = parseStringMap(prefs[listSortOrdersKey]),
+        )
+    }
+
+    suspend fun applyCustomDisplayPayload(payload: com.nuvio.tv.core.sync.SyncLibraryDisplayCustomPayload) {
+        store().edit { prefs ->
+            payload.sortOption?.takeIf { it.isNotBlank() }?.let { prefs[sortOptionKey] = it }
+            if (payload.hiddenTraktListKeys.isEmpty()) prefs.remove(hiddenTraktListKeysKey)
+            else prefs[hiddenTraktListKeysKey] = payload.hiddenTraktListKeys
+            if (payload.importedTraktListSpecs.isEmpty()) prefs.remove(importedTraktListsKey)
+            else prefs[importedTraktListsKey] = payload.importedTraktListSpecs
+            if (payload.traktListOrder.isEmpty()) prefs.remove(traktListOrderKey)
+            else prefs[traktListOrderKey] = gson.toJson(payload.traktListOrder)
+            if (payload.traktListCustomNames.isEmpty()) prefs.remove(traktListCustomNamesKey)
+            else prefs[traktListCustomNamesKey] = gson.toJson(payload.traktListCustomNames)
+            prefs[groupMoviesByCollectionKey] = payload.groupMoviesByCollection
+            if (payload.listSortOrders.isEmpty()) prefs.remove(listSortOrdersKey)
+            else prefs[listSortOrdersKey] = gson.toJson(payload.listSortOrders)
+        }
+    }
+
+    private fun parseStringList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val type = object : com.google.gson.reflect.TypeToken<List<String>>() {}.type
+            gson.fromJson<List<String>>(raw, type).orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val type = object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type
+            gson.fromJson<Map<String, String>>(raw, type).orEmpty()
+        }.getOrDefault(emptyMap())
     }
 
     val scopedMoviesTraktKeys: Flow<Set<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->

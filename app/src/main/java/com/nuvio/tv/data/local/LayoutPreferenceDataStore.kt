@@ -131,14 +131,25 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val hideUnreleasedContentKey = booleanPreferencesKey("hide_unreleased_content")
     private val hideUnreleasedCountryKey = stringPreferencesKey("hide_unreleased_country")
     private val hideUnreleasedReleaseTypeKey = stringPreferencesKey("hide_unreleased_release_type")
+    private val homeTabEnabledKey = booleanPreferencesKey("home_tab_enabled")
+    private val navTabOrderKey = stringPreferencesKey("nav_tab_order")
     private val moviesTabEnabledKey = booleanPreferencesKey("movies_tab_enabled")
     private val seriesTabEnabledKey = booleanPreferencesKey("series_tab_enabled")
     private val moviesHeroEnabledKey = booleanPreferencesKey("movies_hero_enabled")
     private val seriesHeroEnabledKey = booleanPreferencesKey("series_hero_enabled")
+    private val homeContinueWatchingEnabledKey = booleanPreferencesKey("home_continue_watching_enabled")
+    private val moviesContinueWatchingEnabledKey = booleanPreferencesKey("movies_continue_watching_enabled")
+    private val seriesContinueWatchingEnabledKey = booleanPreferencesKey("series_continue_watching_enabled")
+    private val moviesHeroSourceKeysKey = stringPreferencesKey("movies_hero_source_keys")
+    private val seriesHeroSourceKeysKey = stringPreferencesKey("series_hero_source_keys")
+    private val scopedCatalogSortOrdersKey = stringPreferencesKey("scoped_catalog_sort_orders")
+    private val scopedCustomTitlesKey = stringPreferencesKey("scoped_custom_titles")
+    private val homeCatalogUnifiedOrderKeysKey = stringPreferencesKey("home_catalog_unified_order_keys")
     private val moviesCatalogOrderKeysKey = stringPreferencesKey("movies_catalog_order_keys")
     private val seriesCatalogOrderKeysKey = stringPreferencesKey("series_catalog_order_keys")
     private val moviesDisabledCatalogKeysKey = stringPreferencesKey("movies_disabled_catalog_keys")
     private val seriesDisabledCatalogKeysKey = stringPreferencesKey("series_disabled_catalog_keys")
+    private val homeTraktKeysKey = stringPreferencesKey("home_trakt_section_keys")
     private val moviesTraktKeysKey = stringPreferencesKey("movies_trakt_section_keys")
     private val seriesTraktKeysKey = stringPreferencesKey("series_trakt_section_keys")
     private val showFullReleaseDateKey = booleanPreferencesKey("show_full_release_date")
@@ -458,6 +469,14 @@ class LayoutPreferenceDataStore @Inject constructor(
         RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey])
     }
 
+    val homeTabEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[homeTabEnabledKey] ?: true
+    }
+
+    val navTabOrder: Flow<List<String>> = profileFlow { prefs ->
+        parseCatalogKeys(prefs[navTabOrderKey])
+    }
+
     val moviesTabEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[moviesTabEnabledKey] ?: false
     }
@@ -473,9 +492,39 @@ class LayoutPreferenceDataStore @Inject constructor(
             com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { it[seriesHeroEnabledKey] ?: true }
         }
 
+    fun scopedContinueWatchingEnabled(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Boolean> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> profileFlow { it[homeContinueWatchingEnabledKey] ?: true }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { it[moviesContinueWatchingEnabledKey] ?: true }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { it[seriesContinueWatchingEnabledKey] ?: true }
+        }
+
+    fun scopedHeroSourceKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Set<String>> =
+        when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> kotlinx.coroutines.flow.flowOf(emptySet())
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesHeroSourceKeysKey]).toSet() }
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesHeroSourceKeysKey]).toSet() }
+        }
+
+    val scopedCatalogSortOrders: Flow<Map<String, String>> = profileFlow { prefs ->
+        parseCustomTitles(prefs[scopedCatalogSortOrdersKey])
+    }
+
+    val scopedCustomTitles: Flow<Map<String, String>> = profileFlow { prefs ->
+        parseCustomTitles(prefs[scopedCustomTitlesKey])
+    }
+
+    val homeCatalogUnifiedOrderKeys: Flow<List<String>> = profileFlow { prefs ->
+        parseCatalogKeys(prefs[homeCatalogUnifiedOrderKeysKey])
+    }
+
     fun scopedCatalogOrderKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<List<String>> =
         when (scope) {
-            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> homeCatalogOrderKeys
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> profileFlow { prefs ->
+                parseCatalogKeys(prefs[homeCatalogUnifiedOrderKeysKey]).ifEmpty {
+                    parseCatalogKeys(prefs.getStringOrMigrateSet(homeCatalogOrderKeysKey))
+                }
+            }
             com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesCatalogOrderKeysKey]) }
             com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesCatalogOrderKeysKey]) }
         }
@@ -489,7 +538,7 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     fun scopedTraktSectionKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope): Flow<Set<String>> =
         when (scope) {
-            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> kotlinx.coroutines.flow.flowOf(emptySet())
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> profileFlow { parseCatalogKeys(it[homeTraktKeysKey]).toSet() }
             com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> profileFlow { parseCatalogKeys(it[moviesTraktKeysKey]).toSet() }
             com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> profileFlow { parseCatalogKeys(it[seriesTraktKeysKey]).toSet() }
         }
@@ -969,6 +1018,33 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
+    suspend fun setHomeTabEnabled(enabled: Boolean) {
+        store().edit { prefs -> prefs[homeTabEnabledKey] = enabled }
+    }
+
+    suspend fun setNavTabOrder(order: List<String>) {
+        store().edit { prefs ->
+            val normalized = normalizeCatalogOrderKeys(order)
+            if (normalized.isEmpty()) prefs.remove(navTabOrderKey)
+            else prefs[navTabOrderKey] = gson.toJson(normalized)
+        }
+    }
+
+    suspend fun moveNavTab(tabName: String, availableTabNames: List<String>, delta: Int) {
+        if (delta == 0) return
+        store().edit { prefs ->
+            val current = parseCatalogKeys(prefs[navTabOrderKey])
+            val effective = (current.filter { it in availableTabNames } + availableTabNames.filterNot { it in current })
+                .toMutableList()
+            val idx = effective.indexOf(tabName)
+            if (idx < 0) return@edit
+            val target = (idx + delta).coerceIn(0, effective.lastIndex)
+            if (target == idx) return@edit
+            effective.add(target, effective.removeAt(idx))
+            prefs[navTabOrderKey] = gson.toJson(effective)
+        }
+    }
+
     suspend fun setMoviesTabEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[moviesTabEnabledKey] = enabled
@@ -989,9 +1065,89 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
+    suspend fun setScopedContinueWatchingEnabled(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, enabled: Boolean) {
+        val prefKey = when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> homeContinueWatchingEnabledKey
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> moviesContinueWatchingEnabledKey
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> seriesContinueWatchingEnabledKey
+        }
+        store().edit { it[prefKey] = enabled }
+    }
+
+    suspend fun setScopedHeroSourceKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, keys: Set<String>) {
+        val prefKey = when (scope) {
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> return
+            com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> moviesHeroSourceKeysKey
+            com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> seriesHeroSourceKeysKey
+        }
+        store().edit { prefs ->
+            val normalized = normalizeCatalogOrderKeys(keys.toList())
+            if (normalized.isEmpty()) prefs.remove(prefKey)
+            else prefs[prefKey] = gson.toJson(normalized)
+        }
+    }
+
+    suspend fun setScopedCatalogSortOrder(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, catalogKey: String, sortOrder: String) {
+        store().edit { prefs ->
+            val current = parseCustomTitles(prefs[scopedCatalogSortOrdersKey]).toMutableMap()
+            val mapKey = "${scope.name}:$catalogKey"
+            val normalized = sortOrder.trim().uppercase()
+            if (normalized.isEmpty() || normalized == "DEFAULT") current.remove(mapKey)
+            else current[mapKey] = normalized
+            if (current.isEmpty()) prefs.remove(scopedCatalogSortOrdersKey)
+            else prefs[scopedCatalogSortOrdersKey] = gson.toJson(current)
+        }
+    }
+
+    suspend fun setScopedCustomTitle(key: String, alias: String) {
+        store().edit { prefs ->
+            val current = parseCustomTitles(prefs[scopedCustomTitlesKey]).toMutableMap()
+            val trimmed = alias.trim()
+            if (trimmed.isEmpty()) current.remove(key) else current[key] = trimmed
+            if (current.isEmpty()) prefs.remove(scopedCustomTitlesKey)
+            else prefs[scopedCustomTitlesKey] = gson.toJson(current)
+        }
+    }
+
+    suspend fun moveScopedCatalogKey(
+        scope: com.nuvio.tv.ui.screens.home.HomeTabScope,
+        key: String,
+        availableKeys: List<String>,
+        delta: Int
+    ) {
+        if (delta == 0) return
+        store().edit { prefs ->
+            val prefKey = when (scope) {
+                com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> homeCatalogUnifiedOrderKeysKey
+                com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> moviesCatalogOrderKeysKey
+                com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> seriesCatalogOrderKeysKey
+            }
+            val current = parseCatalogKeys(prefs[prefKey]).ifEmpty {
+                if (scope == com.nuvio.tv.ui.screens.home.HomeTabScope.HOME) {
+                    parseCatalogKeys(prefs.getStringOrMigrateSet(homeCatalogOrderKeysKey))
+                } else emptyList()
+            }
+            val effective = (current.filter { it in availableKeys } + availableKeys.filterNot { it in current })
+                .toMutableList()
+            val idx = effective.indexOf(key)
+            if (idx < 0) return@edit
+            val target = (idx + delta).coerceIn(0, effective.lastIndex)
+            if (target == idx) return@edit
+            effective.add(target, effective.removeAt(idx))
+            prefs[prefKey] = gson.toJson(effective)
+        }
+    }
+
     suspend fun setScopedCatalogOrderKeys(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, keys: List<String>) {
         when (scope) {
-            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> setHomeCatalogOrderKeys(keys)
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> {
+                setHomeCatalogOrderKeys(keys)
+                store().edit { prefs ->
+                    val normalized = normalizeCatalogOrderKeys(keys)
+                    if (normalized.isEmpty()) prefs.remove(homeCatalogUnifiedOrderKeysKey)
+                    else prefs[homeCatalogUnifiedOrderKeysKey] = gson.toJson(normalized)
+                }
+            }
             com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> store().edit { prefs ->
                 val normalized = normalizeCatalogOrderKeys(keys)
                 if (normalized.isEmpty()) prefs.remove(moviesCatalogOrderKeysKey)
@@ -1023,7 +1179,7 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     suspend fun toggleScopedTraktSectionKey(scope: com.nuvio.tv.ui.screens.home.HomeTabScope, key: String) {
         val prefKey = when (scope) {
-            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> return
+            com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> homeTraktKeysKey
             com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> moviesTraktKeysKey
             com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> seriesTraktKeysKey
         }
@@ -1141,6 +1297,35 @@ class LayoutPreferenceDataStore @Inject constructor(
             } else {
                 prefs.remove(customCatalogTitlesKey)
             }
+            prefs[homeTabEnabledKey] = payload.homeTabEnabled
+            prefs[moviesTabEnabledKey] = payload.moviesTabEnabled
+            prefs[seriesTabEnabledKey] = payload.seriesTabEnabled
+            prefs[moviesHeroEnabledKey] = payload.moviesHeroEnabled
+            prefs[seriesHeroEnabledKey] = payload.seriesHeroEnabled
+            prefs[homeContinueWatchingEnabledKey] = payload.homeContinueWatchingEnabled
+            prefs[moviesContinueWatchingEnabledKey] = payload.moviesContinueWatchingEnabled
+            prefs[seriesContinueWatchingEnabledKey] = payload.seriesContinueWatchingEnabled
+            fun writeList(k: Preferences.Key<String>, v: List<String>) {
+                val norm = normalizeCatalogOrderKeys(v)
+                if (norm.isEmpty()) prefs.remove(k) else prefs[k] = gson.toJson(norm)
+            }
+            fun writeMap(k: Preferences.Key<String>, v: Map<String, String>) {
+                val norm = v.filterValues { it.isNotBlank() }
+                if (norm.isEmpty()) prefs.remove(k) else prefs[k] = gson.toJson(norm)
+            }
+            writeList(moviesHeroSourceKeysKey, payload.moviesHeroSourceKeys.toList())
+            writeList(seriesHeroSourceKeysKey, payload.seriesHeroSourceKeys.toList())
+            writeMap(scopedCatalogSortOrdersKey, payload.scopedCatalogSortOrders)
+            writeList(navTabOrderKey, payload.navTabOrder)
+            writeList(homeCatalogUnifiedOrderKeysKey, payload.homeCatalogOrder)
+            writeList(moviesCatalogOrderKeysKey, payload.moviesCatalogOrder)
+            writeList(seriesCatalogOrderKeysKey, payload.seriesCatalogOrder)
+            writeList(moviesDisabledCatalogKeysKey, payload.moviesDisabledCatalogKeys.toList())
+            writeList(seriesDisabledCatalogKeysKey, payload.seriesDisabledCatalogKeys.toList())
+            writeMap(scopedCustomTitlesKey, payload.scopedCustomTitles)
+            writeList(homeTraktKeysKey, payload.homeTraktSectionKeys.toList())
+            writeList(moviesTraktKeysKey, payload.moviesTraktSectionKeys.toList())
+            writeList(seriesTraktKeysKey, payload.seriesTraktSectionKeys.toList())
         }
     }
 
@@ -1151,7 +1336,28 @@ class LayoutPreferenceDataStore @Inject constructor(
             customTitles = parseCustomTitles(prefs.getStringOrMigrateSet(customCatalogTitlesKey)),
             hideUnreleasedContent = prefs[hideUnreleasedContentKey] ?: false,
             hideUnreleasedCountry = TmdbRegionalReleaseChecker.normalizeCountryCode(prefs[hideUnreleasedCountryKey]),
-            hideUnreleasedReleaseType = RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey]).name
+            hideUnreleasedReleaseType = RegionalReleaseType.fromKey(prefs[hideUnreleasedReleaseTypeKey]).name,
+            homeTabEnabled = prefs[homeTabEnabledKey] ?: true,
+            moviesTabEnabled = prefs[moviesTabEnabledKey] ?: false,
+            seriesTabEnabled = prefs[seriesTabEnabledKey] ?: false,
+            moviesHeroEnabled = prefs[moviesHeroEnabledKey] ?: true,
+            seriesHeroEnabled = prefs[seriesHeroEnabledKey] ?: true,
+            homeContinueWatchingEnabled = prefs[homeContinueWatchingEnabledKey] ?: true,
+            moviesContinueWatchingEnabled = prefs[moviesContinueWatchingEnabledKey] ?: true,
+            seriesContinueWatchingEnabled = prefs[seriesContinueWatchingEnabledKey] ?: true,
+            moviesHeroSourceKeys = parseCatalogKeys(prefs[moviesHeroSourceKeysKey]).toSet(),
+            seriesHeroSourceKeys = parseCatalogKeys(prefs[seriesHeroSourceKeysKey]).toSet(),
+            scopedCatalogSortOrders = parseCustomTitles(prefs[scopedCatalogSortOrdersKey]),
+            navTabOrder = parseCatalogKeys(prefs[navTabOrderKey]),
+            homeCatalogOrder = parseCatalogKeys(prefs[homeCatalogUnifiedOrderKeysKey]),
+            moviesCatalogOrder = parseCatalogKeys(prefs[moviesCatalogOrderKeysKey]),
+            seriesCatalogOrder = parseCatalogKeys(prefs[seriesCatalogOrderKeysKey]),
+            moviesDisabledCatalogKeys = parseCatalogKeys(prefs[moviesDisabledCatalogKeysKey]).toSet(),
+            seriesDisabledCatalogKeys = parseCatalogKeys(prefs[seriesDisabledCatalogKeysKey]).toSet(),
+            scopedCustomTitles = parseCustomTitles(prefs[scopedCustomTitlesKey]),
+            homeTraktSectionKeys = parseCatalogKeys(prefs[homeTraktKeysKey]).toSet(),
+            moviesTraktSectionKeys = parseCatalogKeys(prefs[moviesTraktKeysKey]).toSet(),
+            seriesTraktSectionKeys = parseCatalogKeys(prefs[seriesTraktKeysKey]).toSet(),
         )
     }
 }
