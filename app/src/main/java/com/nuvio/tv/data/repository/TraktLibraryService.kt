@@ -818,16 +818,15 @@ class TraktLibraryService @Inject constructor(
     }
 
     private suspend fun fetchHistoryShowsEntries(): List<LibraryEntry> {
-        val items = fetchAllPages<TraktWatchedShowItemDto> { page ->
-            traktAuthService.executeAuthorizedRequest { authHeader ->
-                traktApi.getWatchedShows(
-                    authorization = authHeader,
-                    extended = "full,images",
-                    page = page,
-                    limit = 250
-                )
-            } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
-        }
+        val response = traktAuthService.executeAuthorizedRequest { authHeader ->
+            traktApi.getWatchedShows(
+                authorization = authHeader,
+                extended = "noseasons,images",
+                page = 1,
+                limit = 250
+            )
+        } ?: throw IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_library_error_fetch_list_items))
+        val items = if (response.isSuccessful) response.body().orEmpty() else emptyList()
         val seen = HashSet<String>()
         return items.mapNotNull { item ->
             val show = item.show ?: return@mapNotNull null
@@ -907,11 +906,14 @@ class TraktLibraryService @Inject constructor(
         } ?: return null
         val contentId = normalizeContentId(ids, fallback = fallbackId)
         if (contentId.isBlank()) return null
+        val imdbId = ids?.imdb?.takeIf { it.isNotBlank() }
+        val resolvedPoster = show.images.traktBestPosterUrl()
+            ?: imdbId?.let { "https://images.metahub.space/poster/medium/$it/img" }
         return LibraryEntry(
             id = contentId,
             type = "series",
             name = show.title ?: contentId,
-            poster = show.images.traktBestPosterUrl(),
+            poster = resolvedPoster,
             background = show.images.traktBestBackdropUrl(),
             logo = show.images.traktBestLogoUrl(),
             description = show.overview?.takeIf { it.isNotBlank() },
@@ -922,10 +924,10 @@ class TraktLibraryService @Inject constructor(
             listKeys = setOf(listKey),
             listedAt = listedAtMs,
             traktRank = rank,
-            imdbId = ids?.imdb?.takeIf { it.isNotBlank() },
+            imdbId = imdbId,
             tmdbId = ids?.tmdb,
             traktId = ids?.trakt,
-            rawPosterUrl = show.images.traktBestPosterUrl()
+            rawPosterUrl = resolvedPoster
         )
     }
 
