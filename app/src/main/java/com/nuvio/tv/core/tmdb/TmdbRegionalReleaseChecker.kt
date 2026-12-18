@@ -24,6 +24,10 @@ class TmdbRegionalReleaseChecker @Inject constructor(
     private val tmdbService: TmdbService
 ) {
     private val cache = ConcurrentHashMap<String, Boolean>()
+
+    fun clearCache() {
+        cache.clear()
+    }
     private val requestSemaphore = Semaphore(6)
 
     suspend fun filterReleasedRows(

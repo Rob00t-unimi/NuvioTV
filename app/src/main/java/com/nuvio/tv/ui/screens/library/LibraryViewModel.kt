@@ -71,6 +71,7 @@ enum class LibrarySortOption(
     val labelResId: Int
 ) {
     DEFAULT("default", R.string.library_sort_provider_order),
+    IMDB_RATING_DESC("imdb_rating_desc", R.string.library_sort_imdb_rating),
     ADDED_DESC("added_desc", R.string.library_sort_added_desc),
     ADDED_ASC("added_asc", R.string.library_sort_added_asc),
     RELEASED_DESC("released_desc", R.string.library_sort_released_desc),
@@ -79,9 +80,9 @@ enum class LibrarySortOption(
     TITLE_DESC("title_desc", R.string.library_sort_title_desc);
 
     companion object {
-        val TrackingOptions = listOf(DEFAULT, ADDED_DESC, ADDED_ASC, TITLE_ASC, TITLE_DESC)
-        val MdbListOptions = listOf(DEFAULT, ADDED_DESC, ADDED_ASC, RELEASED_DESC, RELEASED_ASC, TITLE_ASC, TITLE_DESC)
-        val LocalOptions = listOf(ADDED_DESC, ADDED_ASC, TITLE_ASC, TITLE_DESC)
+        val TrackingOptions = listOf(DEFAULT, IMDB_RATING_DESC, ADDED_DESC, ADDED_ASC, TITLE_ASC, TITLE_DESC)
+        val MdbListOptions = listOf(DEFAULT, IMDB_RATING_DESC, ADDED_DESC, ADDED_ASC, RELEASED_DESC, RELEASED_ASC, TITLE_ASC, TITLE_DESC)
+        val LocalOptions = listOf(IMDB_RATING_DESC, ADDED_DESC, ADDED_ASC, TITLE_ASC, TITLE_DESC)
     }
 }
 
@@ -634,12 +635,25 @@ class LibraryViewModel @Inject constructor(
                 ?.let { providerId -> trackingProviderRegistry.provider(providerId)?.isAuthenticated }
                 ?: flowOf(true)
         }
+        val customizedListTabs = combine(
+            libraryRepository.listTabs,
+            libraryPreferences.hiddenTraktListKeys,
+            libraryPreferences.traktListOrder,
+            libraryPreferences.traktListCustomNames,
+        ) { tabs, hidden, order, aliases ->
+            val orderIndex = order.withIndex().associate { it.value to it.index }
+            val mapped = tabs.filterNot { it.key in hidden }.map { tab ->
+                val alias = aliases[tab.key]?.takeIf { it.isNotBlank() }
+                if (alias != null) tab.copy(title = alias) else tab
+            }
+            if (orderIndex.isEmpty()) mapped else mapped.sortedBy { orderIndex[it.key] ?: Int.MAX_VALUE }
+        }
         viewModelScope.launch {
             combine(
                 libraryRepository.sourceMode,
                 libraryRepository.isSyncing,
                 libraryRepository.libraryItems,
-                libraryRepository.listTabs,
+                customizedListTabs,
                 libraryPreferences.sortOption,
                 authManager.authState,
                 selectedProviderAuthenticated,
@@ -1083,6 +1097,11 @@ class LibraryViewModel @Inject constructor(
                 )
                 else -> watchedFiltered
             }
+            LibrarySortOption.IMDB_RATING_DESC -> watchedFiltered.sortedWith(
+                compareByDescending<LibraryEntry> { it.imdbRating ?: -1f }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.ifBlank { it.id } }
+                    .thenBy { it.id }
+            )
             LibrarySortOption.ADDED_DESC -> watchedFiltered.sortedWith(
                 providerOrder ?: compareByDescending<LibraryEntry> { it.listedAt }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.ifBlank { it.id } }

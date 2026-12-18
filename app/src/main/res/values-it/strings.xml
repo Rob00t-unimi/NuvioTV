@@ -1904,6 +1904,7 @@
 <string name="genre_suspense">Suspense</string>
 <string name="library_sort_trakt_order">Ordine di Trakt</string>
 <string name="library_sort_provider_order">Ordine provider</string>
+<string name="library_sort_imdb_rating">Voto IMDb</string>
 <string name="library_sort_added_desc">Aggiunti ↓</string>
 <string name="library_sort_added_asc">Aggiunti ↑</string>
 <string name="library_sort_title_asc">Titolo A-Z</string>

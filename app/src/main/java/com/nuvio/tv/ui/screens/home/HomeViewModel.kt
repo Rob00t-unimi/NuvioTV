@@ -104,60 +104,78 @@ class HomeViewModel @Inject constructor(
     )
 ) : ViewModel() {
     fun observeScopedHomePrefs(scope: HomeTabScope): kotlinx.coroutines.flow.Flow<ScopedHomePrefs> =
-        if (scope == HomeTabScope.HOME) {
-            kotlinx.coroutines.flow.flowOf(ScopedHomePrefs())
-        } else {
-            combine(
-                layoutPreferenceDataStore.scopedHeroSectionEnabled(scope).distinctUntilChanged(),
-                layoutPreferenceDataStore.scopedCatalogOrderKeys(scope).distinctUntilChanged(),
-                layoutPreferenceDataStore.scopedDisabledCatalogKeys(scope).distinctUntilChanged(),
-                layoutPreferenceDataStore.scopedTraktSectionKeys(scope).distinctUntilChanged(),
-                libraryRepository.listTabs,
-                libraryRepository.libraryItems,
-            ) { args ->
-                val heroEnabled = args[0] as Boolean
-                @Suppress("UNCHECKED_CAST")
-                val orderKeys = args[1] as List<String>
-                @Suppress("UNCHECKED_CAST")
-                val disabledKeys = args[2] as Set<String>
-                @Suppress("UNCHECKED_CAST")
-                val enabledTraktKeys = args[3] as Set<String>
-                @Suppress("UNCHECKED_CAST")
-                val listTabs = args[4] as List<com.nuvio.tv.domain.model.LibraryListTab>
-                @Suppress("UNCHECKED_CAST")
-                val libraryItems = args[5] as List<com.nuvio.tv.domain.model.LibraryEntry>
+        combine(
+            layoutPreferenceDataStore.scopedHeroSectionEnabled(scope).distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedContinueWatchingEnabled(scope).distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedHeroSourceKeys(scope).distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedCatalogOrderKeys(scope).distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedDisabledCatalogKeys(scope).distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedCustomTitles.distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedCatalogSortOrders.distinctUntilChanged(),
+            layoutPreferenceDataStore.scopedTraktSectionKeys(scope).distinctUntilChanged(),
+            libraryRepository.listTabs,
+            libraryRepository.libraryItems,
+        ) { args ->
+            val heroEnabled = args[0] as Boolean
+            val cwEnabled = args[1] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            val heroSourceKeys = args[2] as Set<String>
+            @Suppress("UNCHECKED_CAST")
+            val orderKeys = args[3] as List<String>
+            @Suppress("UNCHECKED_CAST")
+            val disabledKeys = args[4] as Set<String>
+            @Suppress("UNCHECKED_CAST")
+            val customTitles = args[5] as Map<String, String>
+            @Suppress("UNCHECKED_CAST")
+            val sortOrders = args[6] as Map<String, String>
+            @Suppress("UNCHECKED_CAST")
+            val enabledTraktKeys = args[7] as Set<String>
+            @Suppress("UNCHECKED_CAST")
+            val listTabs = args[8] as List<com.nuvio.tv.domain.model.LibraryListTab>
+            @Suppress("UNCHECKED_CAST")
+            val libraryItems = args[9] as List<com.nuvio.tv.domain.model.LibraryEntry>
 
-                val apiType = if (scope == HomeTabScope.MOVIES) "movie" else "series"
-                val extraRows = if (enabledTraktKeys.isEmpty()) {
-                    emptyList()
-                } else {
-                    listTabs.filter { it.key in enabledTraktKeys }.mapNotNull { tab ->
-                        val items = libraryItems
-                            .filter { tab.key in it.listKeys && scope.matchesApiType(it.type) }
-                            .map { it.toMetaPreview() }
-                        if (items.isEmpty()) {
-                            null
-                        } else {
-                            CatalogRow(
-                                addonId = "trakt",
-                                addonName = "Trakt",
-                                addonBaseUrl = "",
-                                catalogId = tab.key,
-                                catalogName = tab.title,
-                                type = com.nuvio.tv.domain.model.ContentType.fromString(apiType),
-                                rawType = apiType,
-                                items = items
-                            )
-                        }
+            val apiType = when (scope) {
+                HomeTabScope.MOVIES -> "movie"
+                HomeTabScope.SERIES -> "series"
+                HomeTabScope.HOME -> "movie"
+            }
+            val extraRows = if (enabledTraktKeys.isEmpty()) {
+                emptyList()
+            } else {
+                listTabs.filter { it.key in enabledTraktKeys }.mapNotNull { tab ->
+                    val items = libraryItems
+                        .filter { tab.key in it.listKeys && scope.matchesApiType(it.type) }
+                        .map { it.toMetaPreview() }
+                    if (items.isEmpty()) {
+                        null
+                    } else {
+                        val rowType = if (scope == HomeTabScope.HOME) {
+                            items.firstOrNull()?.apiType ?: apiType
+                        } else apiType
+                        CatalogRow(
+                            addonId = "trakt",
+                            addonName = "Trakt",
+                            addonBaseUrl = "",
+                            catalogId = tab.key,
+                            catalogName = customTitles[tab.key]?.takeIf { it.isNotBlank() } ?: tab.title,
+                            type = com.nuvio.tv.domain.model.ContentType.fromString(rowType),
+                            rawType = rowType,
+                            items = items
+                        )
                     }
                 }
-                ScopedHomePrefs(
-                    heroEnabled = heroEnabled,
-                    orderKeys = orderKeys,
-                    disabledKeys = disabledKeys,
-                    extraCatalogRows = extraRows
-                )
             }
+            ScopedHomePrefs(
+                heroEnabled = heroEnabled,
+                continueWatchingEnabled = cwEnabled,
+                heroSourceKeys = heroSourceKeys,
+                orderKeys = orderKeys,
+                disabledKeys = disabledKeys,
+                customTitles = customTitles,
+                sortOrders = sortOrders,
+                extraCatalogRows = extraRows
+            )
         }
 
     companion object {

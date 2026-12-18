@@ -2253,6 +2253,7 @@
     <string name="genre_suspense">Suspense</string>
     <string name="library_sort_trakt_order">Trakt Order</string>
     <string name="library_sort_provider_order">Provider Order</string>
+    <string name="library_sort_imdb_rating">IMDb Rating</string>
     <string name="library_sort_added_desc">Added ↓</string>
     <string name="library_sort_added_asc">Added ↑</string>
     <string name="library_sort_released_desc">Released ↓</string>

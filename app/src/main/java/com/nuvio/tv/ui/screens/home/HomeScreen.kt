@@ -118,7 +118,7 @@ fun HomeScreen(
     }
     val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
     val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
-        if (tabScope == HomeTabScope.HOME) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
+        if (tabScope == HomeTabScope.HOME && scopedPrefs.extraCatalogRows.isEmpty() && scopedPrefs.continueWatchingEnabled && scopedPrefs.orderKeys.isEmpty()) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
     }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
@@ -672,7 +672,7 @@ private fun ModernHomeRoute(
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
     val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
-        if (tabScope == HomeTabScope.HOME) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
+        if (tabScope == HomeTabScope.HOME && scopedPrefs.extraCatalogRows.isEmpty() && scopedPrefs.continueWatchingEnabled && scopedPrefs.orderKeys.isEmpty()) rawModernPresentation else rawModernPresentation.forTabScope(uiState)
     }
     // Passed down as State, not values: enrichment changes on most focus moves, and reading it
     // here recomposed all of the home content for each one.
