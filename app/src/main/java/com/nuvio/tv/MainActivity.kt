@@ -1155,45 +1155,47 @@ open class MainActivity : ComponentActivity() {
                     ) {
                         val centerByKey = linkedMapOf<String, DrawerItem>()
                         if (homeTabEnabled) {
-                            centerByKey["Home"] = DrawerItem(
+                            centerByKey["home"] = DrawerItem(
                                 route = Screen.Home.route,
                                 label = strNavHome,
                                 icon = Icons.Default.Home
                             )
                         }
                         if (moviesTabEnabled) {
-                            centerByKey["Movies"] = DrawerItem(
+                            centerByKey["movies"] = DrawerItem(
                                 route = Screen.Movies.route,
                                 label = strNavMovies,
                                 icon = Icons.Default.Movie
                             )
                         }
                         if (seriesTabEnabled) {
-                            centerByKey["Series"] = DrawerItem(
+                            centerByKey["series"] = DrawerItem(
                                 route = Screen.Series.route,
                                 label = strNavSeries,
                                 icon = Icons.Default.Tv
                             )
                         }
                         if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                            centerByKey["Discover"] = DrawerItem(
+                            centerByKey["discover"] = DrawerItem(
                                 route = Screen.Discover.route,
                                 label = strNavDiscover,
                                 icon = Icons.Default.Explore
                             )
                         }
-                        centerByKey["Search"] = DrawerItem(
+                        centerByKey["search"] = DrawerItem(
                             route = Screen.Search.route,
                             label = strNavSearch,
                             iconRes = R.raw.sidebar_search
                         )
-                        centerByKey["Library"] = DrawerItem(
+                        centerByKey["library"] = DrawerItem(
                             route = Screen.Library.route,
                             label = strNavLibrary,
                             iconRes = R.raw.sidebar_library
                         )
                         buildList {
-                            navTabOrder.forEach { key -> centerByKey.remove(key)?.let(::add) }
+                            navTabOrder.forEach { rawKey ->
+                                centerByKey.remove(rawKey.trim().lowercase())?.let(::add)
+                            }
                             addAll(centerByKey.values)
                             add(
                                 DrawerItem(

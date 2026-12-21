@@ -59,6 +59,13 @@ data class SyncLibraryDisplayCustomPayload(
 )
 
 @Serializable
+data class SyncPluginRepositoryPayload(
+    val url: String,
+    @SerialName("enabled_scrapers") val enabledScrapers: Set<String> = emptySet(),
+    @SerialName("disabled_scrapers") val disabledScrapers: Set<String> = emptySet(),
+)
+
+@Serializable
 data class SyncHomeCatalogPayload(
     @SerialName("hide_unreleased_content") val hideUnreleasedContent: Boolean = false,
     @SerialName("hide_unreleased_country") val hideUnreleasedCountry: String = "",
@@ -86,6 +93,7 @@ data class SyncHomeCatalogPayload(
     @SerialName("series_trakt_section_keys") val seriesTraktSectionKeys: Set<String> = emptySet(),
     @SerialName("library_display_custom") val libraryDisplayCustom: SyncLibraryDisplayCustomPayload? = null,
     @SerialName("tmdb_api_key") val tmdbApiKey: String? = null,
+    @SerialName("plugin_repositories") val pluginRepositories: List<SyncPluginRepositoryPayload> = emptyList(),
     val items: List<SyncCatalogItem> = emptyList(),
 )
 
@@ -117,7 +125,8 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private val collectionsDataStore: CollectionsDataStore,
     private val syncClientIdentity: SyncClientIdentity,
     private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences,
-    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore
+    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore,
+    private val pluginManager: com.nuvio.tv.core.plugin.PluginManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
@@ -211,6 +220,9 @@ class HomeCatalogSettingsSyncService @Inject constructor(
                 layoutPreferenceDataStore.applyCatalogSettingsFromRemote(remotePayload)
                 remotePayload.libraryDisplayCustom?.let { libraryPreferences.applyCustomDisplayPayload(it) }
                 remotePayload.tmdbApiKey?.takeIf { it.isNotBlank() }?.let { tmdbSettingsDataStore.setApiKey(it) }
+                if (remotePayload.pluginRepositories.isNotEmpty()) {
+                    applyPluginRepositoriesFromRemote(remotePayload.pluginRepositories)
+                }
             } finally {
                 isSyncingFromRemote = false
             }
@@ -238,10 +250,53 @@ class HomeCatalogSettingsSyncService @Inject constructor(
         val collections = collectionsDataStore.getCurrentCollections()
         val base = layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(addons, collections)
         val savedTmdbKey = tmdbSettingsDataStore.settings.value.apiKey.takeIf { it.isNotBlank() }
+        val pluginRepos = exportPluginRepositoriesPayload()
         return base.copy(
             libraryDisplayCustom = libraryPreferences.exportCustomDisplayPayload(),
-            tmdbApiKey = savedTmdbKey
+            tmdbApiKey = savedTmdbKey,
+            pluginRepositories = pluginRepos
         )
+    }
+
+    private suspend fun exportPluginRepositoriesPayload(): List<SyncPluginRepositoryPayload> {
+        return runCatching {
+            val repos = pluginManager.repositories.first()
+            val scrapers = pluginManager.scrapers.first()
+            repos.filter { it.url.isNotBlank() }.map { repo ->
+                val repoScrapers = scrapers.filter { it.repositoryId == repo.id }
+                SyncPluginRepositoryPayload(
+                    url = repo.url.trim(),
+                    enabledScrapers = repoScrapers.filter { it.enabled }.map { it.name }.toSet(),
+                    disabledScrapers = repoScrapers.filter { !it.enabled }.map { it.name }.toSet()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private suspend fun applyPluginRepositoriesFromRemote(remoteRepos: List<SyncPluginRepositoryPayload>) {
+        runCatching {
+            val localRepos = pluginManager.repositories.first()
+            val localByUrl = localRepos.associateBy { it.url.trim().lowercase() }
+            for (remote in remoteRepos) {
+                val cleanUrl = remote.url.trim()
+                if (cleanUrl.isBlank()) continue
+                val existing = localByUrl[cleanUrl.lowercase()]
+                val repoId = existing?.id ?: pluginManager.addRepository(cleanUrl).getOrNull()?.id ?: continue
+                val scrapers = pluginManager.scrapers.first().filter { it.repositoryId == repoId }
+                for (scraper in scrapers) {
+                    val shouldEnable = when {
+                        scraper.name in remote.enabledScrapers -> true
+                        scraper.name in remote.disabledScrapers -> false
+                        else -> null
+                    }
+                    if (shouldEnable != null && scraper.enabled != shouldEnable) {
+                        pluginManager.toggleScraper(scraper.id, shouldEnable)
+                    }
+                }
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "applyPluginRepositoriesFromRemote failed: ${e.message}")
+        }
     }
 
     private suspend fun pushPayload(syncScope: HomeCatalogSyncScope, payload: SyncHomeCatalogPayload) {

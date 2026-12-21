@@ -408,17 +408,18 @@ internal fun NavTabOrderDialog(
     onMoveTab: (tabName: String, availableTabs: List<String>, delta: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val defaultTabs = listOf("HOME", "MOVIES", "SERIES", "SEARCH", "LIBRARY", "SETTINGS")
+    val defaultTabs = listOf("Home", "Movies", "Series", "Search", "Library")
+    val canonicalByLower = remember { defaultTabs.associateBy { it.lowercase() } }
     val ordered = remember(currentOrder) {
-        currentOrder.filter { it in defaultTabs } + defaultTabs.filterNot { it in currentOrder }
+        val normalized = currentOrder.mapNotNull { canonicalByLower[it.trim().lowercase()] }.distinct()
+        normalized + defaultTabs.filterNot { it in normalized }
     }
-    fun tabLabel(id: String) = when (id) {
-        "HOME" -> "Home"
-        "MOVIES" -> "Film"
-        "SERIES" -> "Serie TV"
-        "SEARCH" -> "Cerca"
-        "LIBRARY" -> "Libreria"
-        "SETTINGS" -> "Impostazioni"
+    fun tabLabel(id: String) = when (id.lowercase()) {
+        "home" -> "Home"
+        "movies" -> "Film"
+        "series" -> "Serie TV"
+        "search" -> "Cerca"
+        "library" -> "Libreria"
         else -> id
     }
     NuvioDialog(

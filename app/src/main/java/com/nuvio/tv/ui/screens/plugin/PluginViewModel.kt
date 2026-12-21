@@ -26,6 +26,7 @@ import javax.inject.Inject
 class PluginViewModel @Inject constructor(
     private val pluginManager: PluginManager,
     private val profileManager: ProfileManager,
+    private val homeCatalogSettingsSyncService: com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -112,6 +113,7 @@ class PluginViewModel @Inject constructor(
 
             result.fold(
                 onSuccess = { repo ->
+                    homeCatalogSettingsSyncService.triggerPush()
                     _uiState.update {
                         it.copy(
                             isAddingRepo = false,
@@ -139,6 +141,7 @@ class PluginViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             pluginManager.removeRepository(repoId)
+            homeCatalogSettingsSyncService.triggerPush()
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -191,12 +194,14 @@ class PluginViewModel @Inject constructor(
 
         viewModelScope.launch {
             pluginManager.toggleScraper(scraperId, enabled)
+            homeCatalogSettingsSyncService.triggerPush()
         }
     }
 
     private fun toggleAllScrapersForRepo(repoId: String, enabled: Boolean) {
         viewModelScope.launch {
             pluginManager.toggleAllScrapersForRepo(repoId, enabled)
+            homeCatalogSettingsSyncService.triggerPush()
         }
     }
 
@@ -205,6 +210,7 @@ class PluginViewModel @Inject constructor(
         _uiState.update { it.copy(pendingScraperEnable = null) }
         viewModelScope.launch {
             pluginManager.toggleScraper(pending.scraperId, true)
+            homeCatalogSettingsSyncService.triggerPush()
         }
     }
 

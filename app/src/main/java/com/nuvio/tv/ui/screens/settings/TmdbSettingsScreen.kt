@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -303,10 +304,11 @@ fun TmdbSettingsContent(
 
     if (showApiKeyDialog) {
         var draftKey by remember(uiState.apiKey) { mutableStateOf(uiState.apiKey) }
+        val saveButtonFocusRequester = remember { FocusRequester() }
         com.nuvio.tv.ui.components.NuvioDialog(
             onDismiss = { showApiKeyDialog = false },
             title = "Chiave API TMDB (v3)",
-            subtitle = "Inserisci la tua chiave TMDB v3 (es. da themoviedb.org/settings/api). Viene salvata localmente e sincronizzata sul tuo account.",
+            subtitle = "Inserisci la tua chiave TMDB v3 (es. da themoviedb.org/settings/api). Premi Giù o Fine per andare su Salva.",
             width = 560.dp,
             suppressFirstKeyUp = false
         ) {
@@ -315,13 +317,31 @@ fun TmdbSettingsContent(
                     value = draftKey,
                     onValueChange = { draftKey = it.trim() },
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onDone = { saveButtonFocusRequester.requestFocus() }
+                    ),
                     placeholder = {
                         androidx.tv.material3.Text(
                             text = "Incolla qui la chiave API TMDB v3…",
                             color = NuvioTheme.colors.TextTertiary
                         )
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { event ->
+                            val native = event.nativeKeyEvent
+                            if (native.action == android.view.KeyEvent.ACTION_DOWN &&
+                                native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                            ) {
+                                saveButtonFocusRequester.requestFocus()
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedTextColor = NuvioTheme.colors.TextPrimary,
                         unfocusedTextColor = NuvioTheme.colors.TextPrimary,
@@ -338,7 +358,9 @@ fun TmdbSettingsContent(
                             viewModel.onEvent(TmdbSettingsEvent.SetApiKey(draftKey))
                             showApiKeyDialog = false
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(saveButtonFocusRequester)
                     ) {
                         androidx.tv.material3.Text("Salva")
                     }
