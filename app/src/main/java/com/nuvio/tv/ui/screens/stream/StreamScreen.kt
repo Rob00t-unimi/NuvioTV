@@ -1025,58 +1025,62 @@ private fun RightStreamSection(
                             EmptyState()
                         }
                         else -> {
-                            if (availablePluginSections.isNotEmpty()) {
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm),
-                                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                                    contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.sm)
-                                ) {
-                                    item(key = "plugin_sec_all") {
-                                        Card(
-                                            onClick = { onPluginSectionFilterSelected(null) },
-                                            colors = CardDefaults.colors(
-                                                containerColor = if (selectedPluginSectionFilter == null) {
-                                                    NuvioTheme.colors.FocusBackground
-                                                } else {
-                                                    NuvioTheme.colors.BackgroundElevated
-                                                },
-                                                focusedContainerColor = NuvioTheme.colors.Secondary
-                                            ),
-                                            shape = CardDefaults.shape(RoundedCornerShape(16.dp))
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.stream_filter_all),
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                color = NuvioTheme.colors.TextPrimary
-                                            )
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (availablePluginSections.isNotEmpty()) {
+                                    LazyRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = NuvioTheme.spacing.sm),
+                                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                                        contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.sm)
+                                    ) {
+                                        item(key = "plugin_sec_all") {
+                                            Card(
+                                                onClick = { onPluginSectionFilterSelected(null) },
+                                                colors = CardDefaults.colors(
+                                                    containerColor = if (selectedPluginSectionFilter == null) {
+                                                        NuvioTheme.colors.FocusBackground
+                                                    } else {
+                                                        NuvioTheme.colors.BackgroundElevated
+                                                    },
+                                                    focusedContainerColor = NuvioTheme.colors.Secondary
+                                                ),
+                                                shape = CardDefaults.shape(RoundedCornerShape(16.dp))
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.stream_filter_all),
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    color = NuvioTheme.colors.TextPrimary
+                                                )
+                                            }
                                         }
-                                    }
-                                    items(availablePluginSections, key = { "plugin_sec_${it.id}" }) { section ->
-                                        val accent = remember(section.accentColor) { parseSanitizedHexColor(section.accentColor) }
-                                        val isSelected = selectedPluginSectionFilter == section.id
-                                        Card(
-                                            onClick = { onPluginSectionFilterSelected(section.id) },
-                                            colors = CardDefaults.colors(
-                                                containerColor = if (isSelected) {
-                                                    accent ?: NuvioTheme.colors.FocusBackground
-                                                } else {
-                                                    NuvioTheme.colors.BackgroundElevated
-                                                },
-                                                focusedContainerColor = accent ?: NuvioTheme.colors.Secondary
-                                            ),
-                                            shape = CardDefaults.shape(RoundedCornerShape(16.dp))
-                                        ) {
-                                            Text(
-                                                text = section.title,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                color = NuvioTheme.colors.TextPrimary
-                                            )
+                                        items(availablePluginSections, key = { "plugin_sec_${it.id}" }) { section ->
+                                            val accent = remember(section.accentColor) { parseSanitizedHexColor(section.accentColor) }
+                                            val isSelected = selectedPluginSectionFilter == section.id
+                                            Card(
+                                                onClick = { onPluginSectionFilterSelected(section.id) },
+                                                colors = CardDefaults.colors(
+                                                    containerColor = if (isSelected) {
+                                                        accent ?: NuvioTheme.colors.FocusBackground
+                                                    } else {
+                                                        NuvioTheme.colors.BackgroundElevated
+                                                    },
+                                                    focusedContainerColor = accent ?: NuvioTheme.colors.Secondary
+                                                ),
+                                                shape = CardDefaults.shape(RoundedCornerShape(16.dp))
+                                            ) {
+                                                Text(
+                                                    text = section.title,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    color = NuvioTheme.colors.TextPrimary
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            StreamsList(
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    StreamsList(
                                 streams = streams,
                                 sharedStream = sharedStream,
                                 partySource = partySource,
@@ -1102,6 +1106,8 @@ private fun RightStreamSection(
                                 onFocusChanged = { listHasFocus = it },
                                 onExpandStreams = onExpandStreams
                             )
+                                }
+                            }
                         }
                     }
                 }
@@ -1459,7 +1465,7 @@ private fun StreamProviderHeader(sourceName: String?) {
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
-private fun parseSanitizedHexColor(raw: String?): Color? {
+internal fun parseSanitizedHexColor(raw: String?): Color? {
     val hex = com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.sanitizeHexColor(raw) ?: return null
     val rawDigits = hex.removePrefix("#")
     val parsed = rawDigits.toLongOrNull(16) ?: return null
@@ -1500,7 +1506,7 @@ private fun PluginDeclaredBadgesRow(
 }
 
 @Composable
-private fun MediaRichStreamCardContent(
+internal fun MediaRichStreamCardContent(
     streamName: String,
     streamDescription: String?,
     label: String?,
@@ -1599,7 +1605,12 @@ private fun MediaRichStreamCardContent(
                 }
             }
 
-            streamDescription?.takeIf { it.isNotBlank() && it != streamName }?.let { description ->
+            streamDescription
+                ?.takeIf { desc ->
+                    val cleaned = desc.trim().trim('•', '·', '-', ' ', '\u2022', '|')
+                    cleaned.isNotBlank() && desc != streamName
+                }
+                ?.let { description ->
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall.copy(

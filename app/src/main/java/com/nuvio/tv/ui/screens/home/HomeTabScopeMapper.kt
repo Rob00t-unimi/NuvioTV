@@ -181,13 +181,37 @@ internal fun ModernHomePresentationState.forTabScope(
             }
         }
     }
-    val filteredRows = rows.list.filter { carouselRow ->
-        carouselRow.key in allowedRowKeys ||
-            (carouselRow.key == "continue_watching" && scopedState.continueWatchingItems.isNotEmpty()) ||
-            scopedState.catalogRows.any {
-                carouselRow.key.contains(it.catalogId) && carouselRow.key.contains(it.addonId)
-            } ||
-            scopedState.catalogRows.any { it.catalogName == carouselRow.title }
+    val allowedCwIds = scopedState.continueWatchingItems.mapTo(HashSet()) { item ->
+        when (item) {
+            is ContinueWatchingItem.InProgress -> item.progress.contentId
+            is ContinueWatchingItem.NextUp -> item.info.contentId
+        }
+    }
+    val filteredRows = rows.list.mapNotNull { carouselRow ->
+        when {
+            carouselRow.key == MODERN_CONTINUE_WATCHING_ROW_KEY -> {
+                if (allowedCwIds.isEmpty()) {
+                    null
+                } else {
+                    val scopedItems = carouselRow.items.list.filter { carouselItem ->
+                        val cwPayload = carouselItem.payload as? ModernPayload.ContinueWatching
+                        val contentId = when (val cw = cwPayload?.item) {
+                            is ContinueWatchingItem.InProgress -> cw.progress.contentId
+                            is ContinueWatchingItem.NextUp -> cw.info.contentId
+                            null -> null
+                        }
+                        contentId != null && contentId in allowedCwIds
+                    }
+                    if (scopedItems.isEmpty()) null else carouselRow.copy(items = StableList(scopedItems))
+                }
+            }
+            carouselRow.key in allowedRowKeys ||
+                scopedState.catalogRows.any {
+                    carouselRow.key.contains(it.catalogId) && carouselRow.key.contains(it.addonId)
+                } ||
+                scopedState.catalogRows.any { it.catalogName == carouselRow.title } -> carouselRow
+            else -> null
+        }
     }
     val effectiveRows = if (filteredRows.isEmpty() && scopedState.catalogRows.isNotEmpty()) {
         rows.list

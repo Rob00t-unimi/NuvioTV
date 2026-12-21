@@ -142,9 +142,23 @@ internal fun StreamItem(
                 shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
         ),
-        scale = CardDefaults.scale(focusedScale = 1.04f)
+        scale = CardDefaults.scale(focusedScale = 1.02f)
     ) {
-        Row(
+        val cardMeta = stream.pluginCardMeta
+        if (cardMeta != null) {
+            val accentColor = remember(stream.pluginPresentation?.accentColor) {
+                com.nuvio.tv.ui.screens.stream.parseSanitizedHexColor(stream.pluginPresentation?.accentColor)
+            }
+            com.nuvio.tv.ui.screens.stream.MediaRichStreamCardContent(
+                streamName = streamName,
+                streamDescription = streamDescription,
+                label = if (isCurrentStream) stringResource(R.string.sources_playing) else null,
+                meta = cardMeta,
+                badges = stream.pluginBadges,
+                accentColor = accentColor,
+                cardPadding = NuvioTheme.spacing.md
+            )
+        } else Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(NuvioTheme.spacing.lg),

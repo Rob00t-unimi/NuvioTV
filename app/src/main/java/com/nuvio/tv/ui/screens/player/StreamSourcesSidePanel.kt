@@ -406,15 +406,98 @@ internal fun StreamSourcesSidePanel(
 
                 else -> {
                     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+                    val availableSections = remember(uiState.sourceFilteredStreams) {
+                        val seen = HashSet<String>()
+                        uiState.sourceFilteredStreams.asSequence()
+                            .mapNotNull { it.pluginPresentation }
+                            .flatMap { it.sections.asSequence() }
+                            .filter { seen.add(it.id) }
+                            .take(com.nuvio.tv.domain.model.PluginStreamPresentationSanitizer.MAX_SECTIONS)
+                            .toList()
+                    }
+                    var selectedSectionId by remember(uiState.sourceSelectedAddonFilter) {
+                        mutableStateOf<String?>(null)
+                    }
+                    val visibleStreams = remember(uiState.sourceFilteredStreams, selectedSectionId) {
+                        val sec = selectedSectionId ?: return@remember uiState.sourceFilteredStreams
+                        uiState.sourceFilteredStreams.filter { it.pluginSectionId == sec }
+                    }
+                    val visibleStreamKeys = remember(visibleStreams) {
+                        val seen = mutableMapOf<String, Int>()
+                        visibleStreams.map { stream ->
+                            val base = stream.stableKey(0)
+                            val count = seen.getOrDefault(base, 0)
+                            seen[base] = count + 1
+                            stream.stableKey(count)
+                        }
+                    }
 
                     val lastVisibleIndex = remember(streamListState) {
                         androidx.compose.runtime.derivedStateOf {
                             streamListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
                         }
                     }
-                    LaunchedEffect(lastVisibleIndex.value, uiState.sourceFilteredStreams.size) {
-                        if (lastVisibleIndex.value >= uiState.sourceFilteredStreams.size - 20) {
+                    LaunchedEffect(lastVisibleIndex.value, visibleStreams.size) {
+                        if (lastVisibleIndex.value >= visibleStreams.size - 20) {
                             onExpandStreams()
+                        }
+                    }
+
+                    if (availableSections.isNotEmpty()) {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = NuvioTheme.spacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+                        ) {
+                            item(key = "player_sec_all") {
+                                androidx.tv.material3.Card(
+                                    onClick = { selectedSectionId = null },
+                                    colors = androidx.tv.material3.CardDefaults.colors(
+                                        containerColor = if (selectedSectionId == null) {
+                                            NuvioTheme.colors.FocusBackground
+                                        } else {
+                                            NuvioTheme.colors.BackgroundElevated
+                                        },
+                                        focusedContainerColor = NuvioTheme.colors.Secondary
+                                    ),
+                                    shape = androidx.tv.material3.CardDefaults.shape(RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.stream_filter_all),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = NuvioTheme.colors.TextPrimary
+                                    )
+                                }
+                            }
+                            items(availableSections.size, key = { "player_sec_${availableSections[it].id}" }) { secIdx ->
+                                val sec = availableSections[secIdx]
+                                val accent = remember(sec.accentColor) {
+                                    com.nuvio.tv.ui.screens.stream.parseSanitizedHexColor(sec.accentColor)
+                                }
+                                val isSel = selectedSectionId == sec.id
+                                androidx.tv.material3.Card(
+                                    onClick = { selectedSectionId = sec.id },
+                                    colors = androidx.tv.material3.CardDefaults.colors(
+                                        containerColor = if (isSel) {
+                                            accent ?: NuvioTheme.colors.FocusBackground
+                                        } else {
+                                            NuvioTheme.colors.BackgroundElevated
+                                        },
+                                        focusedContainerColor = accent ?: NuvioTheme.colors.Secondary
+                                    ),
+                                    shape = androidx.tv.material3.CardDefaults.shape(RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = sec.title,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = NuvioTheme.colors.TextPrimary
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -489,24 +572,25 @@ internal fun StreamSourcesSidePanel(
                                 }
                             }
                     ) {
-                        itemsIndexed(uiState.sourceFilteredStreams, key = { index, _ ->
-                            streamKeys[index]
+                        itemsIndexed(visibleStreams, key = { index, _ ->
+                            visibleStreamKeys[index]
                         }) { index, stream ->
+                            val itemKey = visibleStreamKeys[index]
                             StreamItem(
                                 stream = stream,
                                 focusRequester = if (index == 0) {
                                     streamsFocusRequester
                                 } else {
-                                    streamFocusRequesters.getValue(streamKeys[index])
+                                    streamFocusRequesters.getOrPut(itemKey) { FocusRequester() }
                                 },
-                                isCurrentStream = index == currentStreamIndex,
+                                isCurrentStream = selectedSectionId == null && index == currentStreamIndex,
                                 showFileSizeBadges = uiState.showFileSizeBadges,
                                 showAddonLogo = uiState.showAddonLogo,
                                 badgePlacement = uiState.streamBadgePlacement,
                                 onClick = { onStreamSelected(stream) },
                                 onFocusChanged = { focused ->
                                     if (focused) {
-                                        focusedStreamKey = streamKeys[index]
+                                        focusedStreamKey = itemKey
                                     }
                                     if (index == 0) {
                                         firstCardHasFocus = focused
