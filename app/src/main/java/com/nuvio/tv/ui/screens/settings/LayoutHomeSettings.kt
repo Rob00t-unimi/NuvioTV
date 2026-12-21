@@ -180,6 +180,12 @@ internal fun LayoutHomeContentSection(
         onToggle = { onEvent(LayoutSettingsEvent.SetCatalogTypeSuffixEnabled(!uiState.catalogTypeSuffixEnabled)) }
     )
     SettingsToggleRow(
+        title = "Raggruppa film in cofanetti / saghe",
+        subtitle = "Raggruppa automaticamente trilogie e saghe TMDB in un'unica scheda collezione",
+        checked = uiState.groupMoviesByCollection,
+        onToggle = { onEvent(LayoutSettingsEvent.SetGroupMoviesByCollection(!uiState.groupMoviesByCollection)) }
+    )
+    SettingsToggleRow(
         title = stringResource(R.string.layout_hide_unreleased),
         subtitle = stringResource(R.string.layout_hide_unreleased_sub),
         checked = uiState.hideUnreleasedContent,
@@ -387,6 +393,55 @@ internal fun LayoutSidebarSection(
         rememberedLocation = uiState.lastNonOffDiscoverLocation,
         onLocationSelected = { location -> onEvent(LayoutSettingsEvent.SetDiscoverLocation(location)) }
     )
+    var showNavOrderDialog by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = "Ordine menu laterale",
+        subtitle = "Personalizza l'ordine di Home, Film, Serie TV, Cerca, Libreria e Impostazioni",
+        value = "Riordina",
+        onClick = { showNavOrderDialog = true }
+    )
+    if (showNavOrderDialog) {
+        NavTabOrderDialog(
+            currentOrder = uiState.navTabOrder,
+            onMoveTab = { tab, all, delta -> onEvent(LayoutSettingsEvent.MoveNavTab(tab, all, delta)) },
+            onDismiss = { showNavOrderDialog = false }
+        )
+    }
+
+    SettingsToggleRow(
+        title = "Mostra scheda Home",
+        subtitle = "Attiva o nascondi la sezione Home nel menu laterale",
+        checked = uiState.homeTabEnabled,
+        onToggle = { onEvent(LayoutSettingsEvent.SetHomeTabEnabled(!uiState.homeTabEnabled)) }
+    )
+    if (uiState.homeTabEnabled) {
+        SettingsToggleRow(
+            title = "Home: Continua a guardare",
+            subtitle = "Mostra la riga Continua a guardare nella sezione Home",
+            checked = uiState.homeContinueWatchingEnabled,
+            onToggle = {
+                onEvent(
+                    LayoutSettingsEvent.SetScopedContinueWatchingEnabled(
+                        com.nuvio.tv.ui.screens.home.HomeTabScope.HOME,
+                        !uiState.homeContinueWatchingEnabled
+                    )
+                )
+            }
+        )
+        ScopedUnifiedCatalogManagerRow(
+            title = "Home — Cataloghi e Liste Trakt",
+            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.HOME,
+            catalogs = uiState.availableCatalogs,
+            traktSections = uiState.availableTraktSections,
+            orderKeys = uiState.homeCatalogOrderKeys,
+            disabledKeys = uiState.homeDisabledCatalogKeys,
+            enabledTraktKeys = uiState.homeTraktSectionKeys,
+            customTitles = uiState.scopedCustomTitles,
+            sortOrders = uiState.scopedCatalogSortOrders,
+            onEvent = onEvent
+        )
+    }
+
     SettingsToggleRow(
         title = stringResource(R.string.layout_show_movies_tab),
         subtitle = stringResource(R.string.layout_show_movies_tab_sub),
@@ -407,34 +462,53 @@ internal fun LayoutSidebarSection(
                 )
             }
         )
-        ScopedCatalogsConfigRow(
-            title = "${stringResource(R.string.nav_movies)} — ${stringResource(R.string.layout_section_scope)}",
-            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
-            catalogs = uiState.availableCatalogs.filter { it.key.contains("_movie_", ignoreCase = true) },
-            disabledKeys = uiState.moviesDisabledCatalogKeys,
-            onToggleCatalog = { key ->
+        if (uiState.moviesHeroSectionEnabled) {
+            var showMoviesHeroDialog by remember { mutableStateOf(false) }
+            val movieCatalogs = uiState.availableCatalogs.filter { it.key.contains("_movie_", ignoreCase = true) }
+            SettingsActionRow(
+                title = "${stringResource(R.string.nav_movies)}: Sorgenti Hero",
+                subtitle = if (uiState.moviesHeroSourceKeys.isEmpty()) "Automatico" else "${uiState.moviesHeroSourceKeys.size} selezionati",
+                value = "${uiState.moviesHeroSourceKeys.size}",
+                onClick = { showMoviesHeroDialog = true }
+            )
+            if (showMoviesHeroDialog) {
+                ScopedHeroSourcesDialog(
+                    title = "${stringResource(R.string.nav_movies)}: Sorgenti Hero",
+                    catalogs = movieCatalogs,
+                    selectedKeys = uiState.moviesHeroSourceKeys,
+                    onToggleKey = { key ->
+                        onEvent(LayoutSettingsEvent.ToggleScopedHeroSourceKey(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES, key))
+                    },
+                    onDismiss = { showMoviesHeroDialog = false }
+                )
+            }
+        }
+        SettingsToggleRow(
+            title = "${stringResource(R.string.nav_movies)}: Continua a guardare",
+            subtitle = "Mostra la riga Continua a guardare nella sezione Film",
+            checked = uiState.moviesContinueWatchingEnabled,
+            onToggle = {
                 onEvent(
-                    LayoutSettingsEvent.ToggleScopedCatalogKey(
+                    LayoutSettingsEvent.SetScopedContinueWatchingEnabled(
                         com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
-                        key
+                        !uiState.moviesContinueWatchingEnabled
                     )
                 )
             }
         )
-        ScopedTraktSectionsConfigRow(
-            title = "${stringResource(R.string.nav_movies)} — ${stringResource(R.string.layout_trakt_sections)}",
-            sections = uiState.availableTraktSections.filter {
+        ScopedUnifiedCatalogManagerRow(
+            title = "${stringResource(R.string.nav_movies)} — Cataloghi e Liste Trakt",
+            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
+            catalogs = uiState.availableCatalogs.filter { it.key.contains("_movie_", ignoreCase = true) },
+            traktSections = uiState.availableTraktSections.filter {
                 it.key != com.nuvio.tv.data.repository.TraktLibraryService.HISTORY_SERIES_KEY
             },
-            selectedKeys = uiState.moviesTraktSectionKeys,
-            onToggleSection = { key ->
-                onEvent(
-                    LayoutSettingsEvent.ToggleScopedTraktSectionKey(
-                        com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES,
-                        key
-                    )
-                )
-            }
+            orderKeys = uiState.moviesCatalogOrderKeys,
+            disabledKeys = uiState.moviesDisabledCatalogKeys,
+            enabledTraktKeys = uiState.moviesTraktSectionKeys,
+            customTitles = uiState.scopedCustomTitles,
+            sortOrders = uiState.scopedCatalogSortOrders,
+            onEvent = onEvent
         )
     }
     SettingsToggleRow(
@@ -457,36 +531,183 @@ internal fun LayoutSidebarSection(
                 )
             }
         )
-        ScopedCatalogsConfigRow(
-            title = "${stringResource(R.string.nav_series)} — ${stringResource(R.string.layout_section_scope)}",
-            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
-            catalogs = uiState.availableCatalogs.filter {
+        if (uiState.seriesHeroSectionEnabled) {
+            var showSeriesHeroDialog by remember { mutableStateOf(false) }
+            val seriesCatalogs = uiState.availableCatalogs.filter {
                 it.key.contains("_series_", ignoreCase = true) || it.key.contains("_tv_", ignoreCase = true)
-            },
-            disabledKeys = uiState.seriesDisabledCatalogKeys,
-            onToggleCatalog = { key ->
+            }
+            SettingsActionRow(
+                title = "${stringResource(R.string.nav_series)}: Sorgenti Hero",
+                subtitle = if (uiState.seriesHeroSourceKeys.isEmpty()) "Automatico" else "${uiState.seriesHeroSourceKeys.size} selezionati",
+                value = "${uiState.seriesHeroSourceKeys.size}",
+                onClick = { showSeriesHeroDialog = true }
+            )
+            if (showSeriesHeroDialog) {
+                ScopedHeroSourcesDialog(
+                    title = "${stringResource(R.string.nav_series)}: Sorgenti Hero",
+                    catalogs = seriesCatalogs,
+                    selectedKeys = uiState.seriesHeroSourceKeys,
+                    onToggleKey = { key ->
+                        onEvent(LayoutSettingsEvent.ToggleScopedHeroSourceKey(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES, key))
+                    },
+                    onDismiss = { showSeriesHeroDialog = false }
+                )
+            }
+        }
+        SettingsToggleRow(
+            title = "${stringResource(R.string.nav_series)}: Continua a guardare",
+            subtitle = "Mostra la riga Continua a guardare nella sezione Serie TV",
+            checked = uiState.seriesContinueWatchingEnabled,
+            onToggle = {
                 onEvent(
-                    LayoutSettingsEvent.ToggleScopedCatalogKey(
+                    LayoutSettingsEvent.SetScopedContinueWatchingEnabled(
                         com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
-                        key
+                        !uiState.seriesContinueWatchingEnabled
                     )
                 )
             }
         )
-        ScopedTraktSectionsConfigRow(
-            title = "${stringResource(R.string.nav_series)} — ${stringResource(R.string.layout_trakt_sections)}",
-            sections = uiState.availableTraktSections.filter {
+        ScopedUnifiedCatalogManagerRow(
+            title = "${stringResource(R.string.nav_series)} — Cataloghi e Liste Trakt",
+            scope = com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
+            catalogs = uiState.availableCatalogs.filter {
+                it.key.contains("_series_", ignoreCase = true) || it.key.contains("_tv_", ignoreCase = true)
+            },
+            traktSections = uiState.availableTraktSections.filter {
                 it.key != com.nuvio.tv.data.repository.TraktLibraryService.HISTORY_MOVIES_KEY
             },
-            selectedKeys = uiState.seriesTraktSectionKeys,
-            onToggleSection = { key ->
-                onEvent(
-                    LayoutSettingsEvent.ToggleScopedTraktSectionKey(
-                        com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES,
-                        key
+            orderKeys = uiState.seriesCatalogOrderKeys,
+            disabledKeys = uiState.seriesDisabledCatalogKeys,
+            enabledTraktKeys = uiState.seriesTraktSectionKeys,
+            customTitles = uiState.scopedCustomTitles,
+            sortOrders = uiState.scopedCatalogSortOrders,
+            onEvent = onEvent
+        )
+    }
+
+    if (uiState.availableTraktSections.isNotEmpty()) {
+        var showLibraryTraktDialog by remember { mutableStateOf(false) }
+        val libEntries = remember(
+            uiState.availableTraktSections,
+            uiState.libraryTraktOrderKeys,
+            uiState.libraryTraktHiddenKeys,
+            uiState.libraryTraktCustomNames
+        ) {
+            val byKey = uiState.availableTraktSections.associateBy { it.key }
+            val orderedKeys = uiState.libraryTraktOrderKeys.filter { it in byKey } +
+                uiState.availableTraktSections.map { it.key }.filterNot { it in uiState.libraryTraktOrderKeys }
+            orderedKeys.mapNotNull { key ->
+                val sec = byKey[key] ?: return@mapNotNull null
+                ManagedCatalogEntry(
+                    key = key,
+                    defaultName = sec.name,
+                    alias = uiState.libraryTraktCustomNames[key],
+                    subtitle = sec.addonName,
+                    isTrakt = true,
+                    isEnabled = key !in uiState.libraryTraktHiddenKeys
+                )
+            }
+        }
+        val activeCount = libEntries.count { it.isEnabled }
+        SettingsActionRow(
+            title = "Libreria — Liste Trakt (Ordine, Visibilità, Alias)",
+            subtitle = "$activeCount / ${libEntries.size} visibili in Libreria",
+            value = "Gestisci",
+            onClick = { showLibraryTraktDialog = true }
+        )
+        if (showLibraryTraktDialog) {
+            FastCatalogManagerDialog(
+                title = "Libreria — Liste Trakt",
+                entries = libEntries,
+                showSortOption = false,
+                onToggleEnabled = { entry -> onEvent(LayoutSettingsEvent.ToggleLibraryTraktHidden(entry.key)) },
+                onMoveToPosition = { key, targetIndex ->
+                    onEvent(LayoutSettingsEvent.MoveLibraryTraktListToPosition(key, libEntries.map { it.key }, targetIndex))
+                },
+                onRenameAlias = { key, alias -> onEvent(LayoutSettingsEvent.SetLibraryTraktCustomName(key, alias)) },
+                onDismiss = { showLibraryTraktDialog = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScopedUnifiedCatalogManagerRow(
+    title: String,
+    scope: com.nuvio.tv.ui.screens.home.HomeTabScope,
+    catalogs: List<CatalogInfo>,
+    traktSections: List<CatalogInfo>,
+    orderKeys: List<String>,
+    disabledKeys: Set<String>,
+    enabledTraktKeys: Set<String>,
+    customTitles: Map<String, String>,
+    sortOrders: Map<String, String>,
+    onEvent: (LayoutSettingsEvent) -> Unit
+) {
+    var dialogOpen by remember(scope) { mutableStateOf(false) }
+    val entries = remember(catalogs, traktSections, orderKeys, disabledKeys, enabledTraktKeys, customTitles, sortOrders, scope) {
+        val raw = buildList {
+            catalogs.forEach { cat ->
+                val sortKey = "${scope.name}|${cat.key}"
+                add(
+                    ManagedCatalogEntry(
+                        key = cat.key,
+                        defaultName = cat.name,
+                        alias = customTitles[cat.key],
+                        subtitle = cat.addonName,
+                        isTrakt = false,
+                        isEnabled = cat.key !in disabledKeys,
+                        sortOrder = sortOrders[sortKey] ?: "DEFAULT"
                     )
                 )
             }
+            traktSections.forEach { sec ->
+                val rowKey = "trakt:${sec.key}"
+                val sortKey = "${scope.name}|$rowKey"
+                add(
+                    ManagedCatalogEntry(
+                        key = rowKey,
+                        defaultName = sec.name,
+                        alias = customTitles[rowKey] ?: customTitles[sec.key],
+                        subtitle = sec.addonName,
+                        isTrakt = true,
+                        isEnabled = sec.key in enabledTraktKeys,
+                        sortOrder = sortOrders[sortKey] ?: "DEFAULT"
+                    )
+                )
+            }
+        }
+        val byKey = raw.associateBy { it.key }
+        val orderedKeys = orderKeys.filter { it in byKey } + raw.map { it.key }.filterNot { it in orderKeys }
+        orderedKeys.mapNotNull { byKey[it] }
+    }
+    if (entries.isEmpty()) return
+    val activeCount = entries.count { it.isEnabled }
+    SettingsActionRow(
+        title = title,
+        subtitle = "$activeCount / ${entries.size} attivi • Ordine, Alias e Ordinamento",
+        value = "Gestisci",
+        onClick = { dialogOpen = true }
+    )
+    if (dialogOpen) {
+        FastCatalogManagerDialog(
+            title = title,
+            entries = entries,
+            showSortOption = true,
+            onToggleEnabled = { entry ->
+                if (entry.isTrakt) {
+                    val rawTraktKey = entry.key.removePrefix("trakt:")
+                    onEvent(LayoutSettingsEvent.ToggleScopedTraktSectionKey(scope, rawTraktKey))
+                } else {
+                    onEvent(LayoutSettingsEvent.ToggleScopedCatalogKey(scope, entry.key))
+                }
+            },
+            onMoveToPosition = { key, targetIndex ->
+                onEvent(LayoutSettingsEvent.MoveScopedCatalogToPosition(scope, key, entries.map { it.key }, targetIndex))
+            },
+            onRenameAlias = { key, alias -> onEvent(LayoutSettingsEvent.SetScopedCustomTitle(key, alias)) },
+            onSetSortOrder = { key, sort -> onEvent(LayoutSettingsEvent.SetScopedCatalogSortOrder(scope, key, sort)) },
+            onDismiss = { dialogOpen = false }
         )
     }
 }

@@ -93,14 +93,32 @@ data class LayoutSettingsUiState(
     val hideUnreleasedReleaseType: com.nuvio.tv.core.util.RegionalReleaseType = com.nuvio.tv.core.util.RegionalReleaseType.ALL,
     val moviesTabEnabled: Boolean = false,
     val seriesTabEnabled: Boolean = false,
+    val homeTabEnabled: Boolean = true,
+    val navTabOrder: List<String> = emptyList(),
+    val groupMoviesByCollection: Boolean = false,
     val editingScope: com.nuvio.tv.ui.screens.home.HomeTabScope = com.nuvio.tv.ui.screens.home.HomeTabScope.HOME,
     val moviesHeroSectionEnabled: Boolean = true,
     val seriesHeroSectionEnabled: Boolean = true,
+    val homeContinueWatchingEnabled: Boolean = true,
+    val moviesContinueWatchingEnabled: Boolean = true,
+    val seriesContinueWatchingEnabled: Boolean = true,
+    val moviesHeroSourceKeys: Set<String> = emptySet(),
+    val seriesHeroSourceKeys: Set<String> = emptySet(),
+    val homeDisabledCatalogKeys: Set<String> = emptySet(),
     val moviesDisabledCatalogKeys: Set<String> = emptySet(),
     val seriesDisabledCatalogKeys: Set<String> = emptySet(),
+    val homeCatalogOrderKeys: List<String> = emptyList(),
+    val moviesCatalogOrderKeys: List<String> = emptyList(),
+    val seriesCatalogOrderKeys: List<String> = emptyList(),
+    val scopedCustomTitles: Map<String, String> = emptyMap(),
+    val scopedCatalogSortOrders: Map<String, String> = emptyMap(),
     val availableTraktSections: List<CatalogInfo> = emptyList(),
+    val homeTraktSectionKeys: Set<String> = emptySet(),
     val moviesTraktSectionKeys: Set<String> = emptySet(),
     val seriesTraktSectionKeys: Set<String> = emptySet(),
+    val libraryTraktOrderKeys: List<String> = emptyList(),
+    val libraryTraktHiddenKeys: Set<String> = emptySet(),
+    val libraryTraktCustomNames: Map<String, String> = emptyMap(),
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
@@ -175,6 +193,17 @@ sealed class LayoutSettingsEvent {
     data class SetHideUnreleasedReleaseType(val releaseType: com.nuvio.tv.core.util.RegionalReleaseType) : LayoutSettingsEvent()
     data class SetMoviesTabEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetSeriesTabEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHomeTabEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class MoveNavTab(val tabName: String, val availableTabs: List<String>, val delta: Int) : LayoutSettingsEvent()
+    data class SetGroupMoviesByCollection(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetScopedContinueWatchingEnabled(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val enabled: Boolean) : LayoutSettingsEvent()
+    data class ToggleScopedHeroSourceKey(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String) : LayoutSettingsEvent()
+    data class MoveScopedCatalogToPosition(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String, val allKeys: List<String>, val targetIndex: Int) : LayoutSettingsEvent()
+    data class SetScopedCustomTitle(val key: String, val alias: String) : LayoutSettingsEvent()
+    data class SetScopedCatalogSortOrder(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String, val sortOrder: String) : LayoutSettingsEvent()
+    data class MoveLibraryTraktListToPosition(val key: String, val allKeys: List<String>, val targetIndex: Int) : LayoutSettingsEvent()
+    data class ToggleLibraryTraktHidden(val key: String) : LayoutSettingsEvent()
+    data class SetLibraryTraktCustomName(val key: String, val alias: String) : LayoutSettingsEvent()
     data class SetEditingScope(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope) : LayoutSettingsEvent()
     data class SetScopedHeroEnabled(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val enabled: Boolean) : LayoutSettingsEvent()
     data class ToggleScopedCatalogKey(val scope: com.nuvio.tv.ui.screens.home.HomeTabScope, val catalogKey: String) : LayoutSettingsEvent()
@@ -208,6 +237,7 @@ class LayoutSettingsViewModel @Inject constructor(
     private val addonRepository: AddonRepository,
     private val metaRepository: com.nuvio.tv.domain.repository.MetaRepository,
     private val libraryRepository: com.nuvio.tv.domain.repository.LibraryRepository,
+    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences,
     private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService
 ) : ViewModel() {
 
@@ -277,6 +307,96 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.heroSectionEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(heroSectionEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.homeTabEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(homeTabEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.navTabOrder.distinctUntilChanged().collectLatest { order ->
+                updateUiStateIfChanged { it.copy(navTabOrder = order) }
+            }
+        }
+        viewModelScope.launch {
+            libraryPreferences.groupMoviesByCollection.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(groupMoviesByCollection = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedContinueWatchingEnabled(com.nuvio.tv.ui.screens.home.HomeTabScope.HOME).distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(homeContinueWatchingEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedContinueWatchingEnabled(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(moviesContinueWatchingEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedContinueWatchingEnabled(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(seriesContinueWatchingEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedHeroSourceKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(moviesHeroSourceKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedHeroSourceKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(seriesHeroSourceKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.disabledHomeCatalogKeys.distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(homeDisabledCatalogKeys = keys.toSet()) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedCatalogOrderKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.HOME).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(homeCatalogOrderKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedCatalogOrderKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(moviesCatalogOrderKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedCatalogOrderKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(seriesCatalogOrderKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedCustomTitles.distinctUntilChanged().collectLatest { map ->
+                updateUiStateIfChanged { it.copy(scopedCustomTitles = map) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedCatalogSortOrders.distinctUntilChanged().collectLatest { map ->
+                updateUiStateIfChanged { it.copy(scopedCatalogSortOrders = map) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.scopedTraktSectionKeys(com.nuvio.tv.ui.screens.home.HomeTabScope.HOME).distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(homeTraktSectionKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            libraryPreferences.traktListOrder.distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(libraryTraktOrderKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            libraryPreferences.hiddenTraktListKeys.distinctUntilChanged().collectLatest { keys ->
+                updateUiStateIfChanged { it.copy(libraryTraktHiddenKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            libraryPreferences.traktListCustomNames.distinctUntilChanged().collectLatest { map ->
+                updateUiStateIfChanged { it.copy(libraryTraktCustomNames = map) }
             }
         }
         viewModelScope.launch {
@@ -621,13 +741,92 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetHideUnreleasedReleaseType -> setHideUnreleasedReleaseType(event.releaseType)
             is LayoutSettingsEvent.SetMoviesTabEnabled -> setMoviesTabEnabled(event.enabled)
             is LayoutSettingsEvent.SetSeriesTabEnabled -> setSeriesTabEnabled(event.enabled)
+            is LayoutSettingsEvent.SetHomeTabEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setHomeTabEnabled(event.enabled)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.MoveNavTab -> viewModelScope.launch {
+                layoutPreferenceDataStore.moveNavTab(event.tabName, event.availableTabs, event.delta)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.SetGroupMoviesByCollection -> viewModelScope.launch {
+                libraryPreferences.setGroupMoviesByCollection(event.enabled)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.SetScopedContinueWatchingEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setScopedContinueWatchingEnabled(event.scope, event.enabled)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.ToggleScopedHeroSourceKey -> viewModelScope.launch {
+                val current = when (event.scope) {
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> _uiState.value.moviesHeroSourceKeys
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> _uiState.value.seriesHeroSourceKeys
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> _uiState.value.heroCatalogKeys.toSet()
+                }
+                val next = if (event.catalogKey in current) current - event.catalogKey else current + event.catalogKey
+                if (event.scope == com.nuvio.tv.ui.screens.home.HomeTabScope.HOME) {
+                    layoutPreferenceDataStore.setHeroCatalogKeys(next.toList())
+                } else {
+                    layoutPreferenceDataStore.setScopedHeroSourceKeys(event.scope, next)
+                }
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.MoveScopedCatalogToPosition -> viewModelScope.launch {
+                val current = when (event.scope) {
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.HOME -> _uiState.value.homeCatalogOrderKeys
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.MOVIES -> _uiState.value.moviesCatalogOrderKeys
+                    com.nuvio.tv.ui.screens.home.HomeTabScope.SERIES -> _uiState.value.seriesCatalogOrderKeys
+                }
+                val effective = (current.filter { it in event.allKeys } + event.allKeys.filterNot { it in current }).toMutableList()
+                val idx = effective.indexOf(event.catalogKey)
+                if (idx >= 0) {
+                    val target = event.targetIndex.coerceIn(0, effective.lastIndex)
+                    if (target != idx) {
+                        effective.add(target, effective.removeAt(idx))
+                        layoutPreferenceDataStore.setScopedCatalogOrderKeys(event.scope, effective)
+                        homeCatalogSettingsSyncService.triggerPush()
+                    }
+                }
+            }
+            is LayoutSettingsEvent.SetScopedCustomTitle -> viewModelScope.launch {
+                layoutPreferenceDataStore.setScopedCustomTitle(event.key, event.alias)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.SetScopedCatalogSortOrder -> viewModelScope.launch {
+                layoutPreferenceDataStore.setScopedCatalogSortOrder(event.scope, event.catalogKey, event.sortOrder)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.MoveLibraryTraktListToPosition -> viewModelScope.launch {
+                val current = _uiState.value.libraryTraktOrderKeys
+                val effective = (current.filter { it in event.allKeys } + event.allKeys.filterNot { it in current }).toMutableList()
+                val idx = effective.indexOf(event.key)
+                if (idx >= 0) {
+                    val target = event.targetIndex.coerceIn(0, effective.lastIndex)
+                    if (target != idx) {
+                        effective.add(target, effective.removeAt(idx))
+                        libraryPreferences.setTraktListOrder(effective)
+                        homeCatalogSettingsSyncService.triggerPush()
+                    }
+                }
+            }
+            is LayoutSettingsEvent.ToggleLibraryTraktHidden -> viewModelScope.launch {
+                val isCurrentlyHidden = event.key in _uiState.value.libraryTraktHiddenKeys
+                libraryPreferences.setTraktListVisible(event.key, visible = isCurrentlyHidden)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
+            is LayoutSettingsEvent.SetLibraryTraktCustomName -> viewModelScope.launch {
+                libraryPreferences.setTraktListCustomName(event.key, event.alias)
+                homeCatalogSettingsSyncService.triggerPush()
+            }
             is LayoutSettingsEvent.SetEditingScope -> updateUiStateIfChanged { it.copy(editingScope = event.scope) }
             is LayoutSettingsEvent.SetScopedHeroEnabled -> viewModelScope.launch {
                 layoutPreferenceDataStore.setScopedHeroSectionEnabled(event.scope, event.enabled)
+                homeCatalogSettingsSyncService.triggerPush()
             }
             is LayoutSettingsEvent.ToggleScopedCatalogKey -> toggleScopedCatalogKey(event.scope, event.catalogKey)
             is LayoutSettingsEvent.ToggleScopedTraktSectionKey -> viewModelScope.launch {
                 layoutPreferenceDataStore.toggleScopedTraktSectionKey(event.scope, event.sectionKey)
+                homeCatalogSettingsSyncService.triggerPush()
             }
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
