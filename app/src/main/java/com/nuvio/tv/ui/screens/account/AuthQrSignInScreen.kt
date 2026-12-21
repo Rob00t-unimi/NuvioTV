@@ -96,7 +96,9 @@ fun AuthQrSignInScreen(
     val fullAccount = uiState.authState as? AuthState.FullAccount
     val isSignedIn = fullAccount != null
     val isOnboardingMode = onContinue != null
-    val useEmailLogin = viewModel.usesEmailPasswordLogin
+    val defaultEmailLogin = viewModel.usesEmailPasswordLogin
+    var showEmailLogin by rememberSaveable { mutableStateOf(defaultEmailLogin) }
+    val useEmailLogin = showEmailLogin
     val useQrLogin = !useEmailLogin
     val isApproved = remember(uiState.qrLoginStatus) {
         uiState.qrLoginStatus?.contains("approved", ignoreCase = true) == true
@@ -135,7 +137,7 @@ fun AuthQrSignInScreen(
         }
     }
 
-    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested) {
+    LaunchedEffect(useQrLogin, uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested) {
         if (
             useQrLogin &&
             !exitRequested &&
@@ -208,6 +210,10 @@ fun AuthQrSignInScreen(
                 isSignedIn = isSignedIn,
                 isOnboardingMode = isOnboardingMode,
                 useEmailLogin = useEmailLogin,
+                onToggleAuthMode = {
+                    viewModel.clearQrLoginSession()
+                    showEmailLogin = !showEmailLogin
+                },
                 onSignIn = viewModel::signIn,
                 onRefreshOrSignOut = {
                     if (isSignedIn) {
@@ -321,6 +327,7 @@ private fun AuthQrLoginPane(
     isSignedIn: Boolean,
     isOnboardingMode: Boolean,
     useEmailLogin: Boolean,
+    onToggleAuthMode: () -> Unit,
     onSignIn: (String, String) -> Unit,
     onRefreshOrSignOut: () -> Unit,
     onBackOrContinue: () -> Unit,
@@ -371,37 +378,63 @@ private fun AuthQrLoginPane(
             AuthQrCodeBlock(uiState = uiState)
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-            verticalAlignment = Alignment.CenterVertically
+        Spacer(modifier = Modifier.height(22.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
         ) {
-            if (isSignedIn || !useEmailLogin) {
-                Button(
-                    onClick = onRefreshOrSignOut,
-                    enabled = !uiState.isLoading,
-                    modifier = if (focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier,
-                    colors = ButtonDefaults.colors(
-                        containerColor = AuthSecondaryButtonBackground,
-                        focusedContainerColor = Color.White,
-                        contentColor = AuthTextPrimary,
-                        focusedContentColor = Color.Black,
-                        disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
-                    ),
-                    border = ButtonDefaults.border(
-                        border = androidx.tv.material3.Border(
-                            border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
-                            shape = RoundedCornerShape(16.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isSignedIn || !useEmailLogin) {
+                    Button(
+                        onClick = onRefreshOrSignOut,
+                        enabled = !uiState.isLoading,
+                        modifier = if (focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier,
+                        colors = ButtonDefaults.colors(
+                            containerColor = AuthSecondaryButtonBackground,
+                            focusedContainerColor = Color.White,
+                            contentColor = AuthTextPrimary,
+                            focusedContentColor = Color.Black,
+                            disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
+                        ),
+                        border = ButtonDefaults.border(
+                            border = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
+                                shape = RoundedCornerShape(16.dp)
+                            )
                         )
-                    )
-                ) {
-                    Text(
-                        when {
-                            isSignedIn -> stringResource(R.string.account_sign_out)
-                            uiState.isLoading -> stringResource(R.string.auth_qr_please_wait)
-                            else -> stringResource(R.string.auth_qr_refresh)
-                        }
-                    )
+                    ) {
+                        Text(
+                            when {
+                                isSignedIn -> stringResource(R.string.account_sign_out)
+                                uiState.isLoading -> stringResource(R.string.auth_qr_please_wait)
+                                else -> stringResource(R.string.auth_qr_refresh)
+                            }
+                        )
+                    }
+                }
+                if (!isSignedIn) {
+                    Button(
+                        onClick = onToggleAuthMode,
+                        enabled = !uiState.isLoading,
+                        colors = ButtonDefaults.colors(
+                            containerColor = AuthSecondaryButtonBackground,
+                            focusedContainerColor = Color.White,
+                            contentColor = AuthTextPrimary,
+                            focusedContentColor = Color.Black,
+                            disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
+                        ),
+                        border = ButtonDefaults.border(
+                            border = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                        )
+                    ) {
+                        Text(if (useEmailLogin) "Accedi con QR" else "Accedi con email")
+                    }
                 }
             }
             Button(

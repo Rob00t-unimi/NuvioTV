@@ -96,6 +96,7 @@ class AccountViewModel @Inject constructor(
     private var activeQrLoginDiagnostics: AuthDiagnosticsSession? = null
     private var qrLoginPollAttempt: Int = 0
     private var qrLoginExchangeInFlight: Boolean = false
+    private var localTvLoginServer: com.nuvio.tv.core.server.LocalTvLoginServer? = null
 
     val usesEmailPasswordLogin: Boolean
         get() = serverConfiguration.isCustom && serverConfiguration.capabilities.emailPasswordAuth
@@ -368,6 +369,9 @@ class AccountViewModel @Inject constructor(
                 onFailure = { e ->
                     Log.e(TAG, "QR_LOGIN[$traceId] start_device_login_session failed totalElapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
                     diagnostics.finishFailure("start_device_login_session_failed", QR_ENDPOINT_START, error = e)
+                    if (startLocalLanQrLogin(traceId)) {
+                        return@launch
+                    }
                     activeQrLoginDiagnostics = null
                     _uiState.update {
                         it.copy(
@@ -448,11 +452,13 @@ class AccountViewModel @Inject constructor(
             }
         }
         cancelQrLoginPolling()
+        stopLocalTvLoginServer()
         activeQrLoginTraceId = null
         qrLoginPollAttempt = 0
         qrLoginExchangeInFlight = false
         _uiState.update {
             it.copy(
+                error = null,
                 qrLoginCode = null,
                 qrLoginUserCode = null,
                 qrLoginUrl = null,
@@ -462,6 +468,76 @@ class AccountViewModel @Inject constructor(
                 qrLoginStatus = null,
                 qrLoginExpiresAtMillis = null
             )
+        }
+    }
+
+    private fun stopLocalTvLoginServer() {
+        runCatching { localTvLoginServer?.stop() }
+        localTvLoginServer = null
+    }
+
+    private suspend fun startLocalLanQrLogin(traceId: Long): Boolean {
+        val ip = com.nuvio.tv.core.server.DeviceIpAddress.get(context) ?: return false
+        stopLocalTvLoginServer()
+        val server = com.nuvio.tv.core.server.LocalTvLoginServer(
+            onAuthenticate = { email, password, isSignUp ->
+                kotlinx.coroutines.runBlocking {
+                    val result = if (isSignUp) {
+                        authManager.signUpWithEmail(email, password)
+                    } else {
+                        authManager.signInWithEmail(email, password)
+                    }
+                    result.onSuccess {
+                        viewModelScope.launch {
+                            if (isSignUp) {
+                                pushLocalDataToRemote()
+                            } else {
+                                pullRemoteData().onFailure { err ->
+                                    Log.e(TAG, "LAN QR signIn: pullRemoteData failed", err)
+                                }
+                            }
+                            loadConnectedStats()
+                            stopLocalTvLoginServer()
+                        }
+                    }
+                }
+            },
+            port = 0
+        )
+        return try {
+            server.start()
+            val port = server.listeningPort
+            if (port <= 0) {
+                server.stop()
+                return false
+            }
+            localTvLoginServer = server
+            val url = "http://$ip:$port/login?t=${server.sessionToken}"
+            val qrBitmap = withContext(Dispatchers.Default) {
+                runCatching { QrCodeGenerator.generate(url, 420, margin = 1) }.getOrNull()
+            }
+            if (activeQrLoginTraceId != traceId) {
+                stopLocalTvLoginServer()
+                return true
+            }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    error = null,
+                    qrLoginCode = "local-lan",
+                    qrLoginUserCode = null,
+                    qrLoginUrl = url,
+                    qrLoginVerificationUri = "http://$ip:$port",
+                    qrLoginBitmap = qrBitmap,
+                    qrLoginStatus = "Scansiona dal telefono (stessa Wi-Fi) per inserire email e password",
+                    qrLoginExpiresAtMillis = null
+                )
+            }
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "QR_LOGIN[$traceId] Local LAN QR server start failed", t)
+            runCatching { server.stop() }
+            false
         }
     }
 
@@ -826,6 +902,7 @@ class AccountViewModel @Inject constructor(
 
     override fun onCleared() {
         cancelQrLoginPolling()
+        stopLocalTvLoginServer()
         super.onCleared()
     }
 }
