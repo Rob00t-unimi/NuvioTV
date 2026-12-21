@@ -85,6 +85,7 @@ data class SyncHomeCatalogPayload(
     @SerialName("movies_trakt_section_keys") val moviesTraktSectionKeys: Set<String> = emptySet(),
     @SerialName("series_trakt_section_keys") val seriesTraktSectionKeys: Set<String> = emptySet(),
     @SerialName("library_display_custom") val libraryDisplayCustom: SyncLibraryDisplayCustomPayload? = null,
+    @SerialName("tmdb_api_key") val tmdbApiKey: String? = null,
     val items: List<SyncCatalogItem> = emptyList(),
 )
 
@@ -115,7 +116,8 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private val addonRepository: AddonRepository,
     private val collectionsDataStore: CollectionsDataStore,
     private val syncClientIdentity: SyncClientIdentity,
-    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences
+    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences,
+    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
@@ -208,6 +210,7 @@ class HomeCatalogSettingsSyncService @Inject constructor(
             try {
                 layoutPreferenceDataStore.applyCatalogSettingsFromRemote(remotePayload)
                 remotePayload.libraryDisplayCustom?.let { libraryPreferences.applyCustomDisplayPayload(it) }
+                remotePayload.tmdbApiKey?.takeIf { it.isNotBlank() }?.let { tmdbSettingsDataStore.setApiKey(it) }
             } finally {
                 isSyncingFromRemote = false
             }
@@ -234,7 +237,11 @@ class HomeCatalogSettingsSyncService @Inject constructor(
         val addons = addonRepository.getInstalledAddons().first().enabledAddons()
         val collections = collectionsDataStore.getCurrentCollections()
         val base = layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(addons, collections)
-        return base.copy(libraryDisplayCustom = libraryPreferences.exportCustomDisplayPayload())
+        val savedTmdbKey = tmdbSettingsDataStore.settings.value.apiKey.takeIf { it.isNotBlank() }
+        return base.copy(
+            libraryDisplayCustom = libraryPreferences.exportCustomDisplayPayload(),
+            tmdbApiKey = savedTmdbKey
+        )
     }
 
     private suspend fun pushPayload(syncScope: HomeCatalogSyncScope, payload: SyncHomeCatalogPayload) {

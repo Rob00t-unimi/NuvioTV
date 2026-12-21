@@ -63,7 +63,10 @@ fun LayoutSettingsContent(
         focusedPosterHasOptions = uiState.focusedPosterHasOptions()
     )
     var expandedSections by rememberSaveable(essentialMode) {
-        mutableStateOf(if (essentialMode) listOf(LayoutSection.HOME_LAYOUT.name) else emptyList())
+        mutableStateOf(
+            if (essentialMode) listOf(LayoutSection.HOME_LAYOUT.name)
+            else listOf(LayoutSection.SIDEBAR.name)
+        )
     }
     val customPosterQrFocusRequester = remember { FocusRequester() }
     val streamBadgeQrFocusRequester = remember { FocusRequester() }

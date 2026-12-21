@@ -54,6 +54,7 @@ fun TmdbSettingsContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -77,12 +78,23 @@ fun TmdbSettingsContent(
                 contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item(key = "tmdb_enabled") {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.tmdb_enable_title),
-                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
-                        checked = uiState.enabled,
-                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) },
+                item(key = "tmdb_api_key") {
+                    val keyConfigured = uiState.apiKey.isNotBlank() || com.nuvio.tv.core.tmdb.TmdbRuntimeApiKey.isConfigured()
+                    val maskedValue = when {
+                        uiState.apiKey.length >= 6 -> "••••${uiState.apiKey.takeLast(4)}"
+                        uiState.apiKey.isNotBlank() -> "Configurata"
+                        keyConfigured -> "Predefinita"
+                        else -> "Mancante"
+                    }
+                    SettingsActionRow(
+                        title = "Chiave API TMDB (v3)",
+                        subtitle = if (keyConfigured) {
+                            "Configurata e sincronizzata sul tuo account (usata da ItaStream, cofanetti e uscite regionali)"
+                        } else {
+                            "Necessaria per ItaStream, cofanetti TMDB e filtro uscite regionali"
+                        },
+                        value = maskedValue,
+                        onClick = { showApiKeyDialog = true },
                         modifier = Modifier
                             .padding(top = NuvioTheme.spacing.xxs)
                             .then(
@@ -90,7 +102,17 @@ fun TmdbSettingsContent(
                                     Modifier.focusRequester(initialFocusRequester)
                                 } else {
                                     Modifier
-                                })
+                                }
+                            )
+                    )
+                }
+
+                item(key = "tmdb_enabled") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.tmdb_enable_title),
+                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
+                        checked = uiState.enabled,
+                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) }
                     )
                 }
 
@@ -277,5 +299,68 @@ fun TmdbSettingsContent(
             },
             onDismiss = { showLanguageDialog = false }
         )
+    }
+
+    if (showApiKeyDialog) {
+        var draftKey by remember(uiState.apiKey) { mutableStateOf(uiState.apiKey) }
+        com.nuvio.tv.ui.components.NuvioDialog(
+            onDismiss = { showApiKeyDialog = false },
+            title = "Chiave API TMDB (v3)",
+            subtitle = "Inserisci la tua chiave TMDB v3 (es. da themoviedb.org/settings/api). Viene salvata localmente e sincronizzata sul tuo account.",
+            width = 560.dp,
+            suppressFirstKeyUp = false
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draftKey,
+                    onValueChange = { draftKey = it.trim() },
+                    singleLine = true,
+                    placeholder = {
+                        androidx.tv.material3.Text(
+                            text = "Incolla qui la chiave API TMDB v3…",
+                            color = NuvioTheme.colors.TextTertiary
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = NuvioTheme.colors.TextPrimary,
+                        unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+                        focusedBorderColor = NuvioTheme.colors.Secondary,
+                        unfocusedBorderColor = NuvioTheme.colors.Border
+                    )
+                )
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    androidx.tv.material3.Button(
+                        onClick = {
+                            viewModel.onEvent(TmdbSettingsEvent.SetApiKey(draftKey))
+                            showApiKeyDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        androidx.tv.material3.Text("Salva")
+                    }
+                    if (uiState.apiKey.isNotBlank()) {
+                        androidx.tv.material3.Button(
+                            onClick = {
+                                viewModel.onEvent(TmdbSettingsEvent.SetApiKey(""))
+                                showApiKeyDialog = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            androidx.tv.material3.Text("Rimuovi")
+                        }
+                    }
+                    androidx.tv.material3.Button(
+                        onClick = { showApiKeyDialog = false },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        androidx.tv.material3.Text("Annulla")
+                    }
+                }
+            }
+        }
     }
 }

@@ -33,6 +33,7 @@ class TmdbSettingsDataStore @Inject constructor(
         factory.get(profileId, FEATURE)
 
     private val enabledKey = booleanPreferencesKey("tmdb_enabled")
+    private val apiKeyPref = stringPreferencesKey("tmdb_api_key")
     private val modernHomeEnabledKey = booleanPreferencesKey("tmdb_modern_home_enabled")
     private val enrichContinueWatchingKey = booleanPreferencesKey("tmdb_enrich_continue_watching")
     private val languageKey = stringPreferencesKey("tmdb_language")
@@ -50,8 +51,11 @@ class TmdbSettingsDataStore @Inject constructor(
 
     val settings: StateFlow<TmdbSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
+            val savedKey = prefs[apiKeyPref].orEmpty().trim()
+            com.nuvio.tv.core.tmdb.TmdbRuntimeApiKey.update(savedKey)
             TmdbSettings(
                 enabled = prefs[enabledKey] ?: false,
+                apiKey = savedKey,
                 modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
                 language = prefs[languageKey] ?: "en",
@@ -72,6 +76,14 @@ class TmdbSettingsDataStore @Inject constructor(
 
     suspend fun setEnabled(enabled: Boolean) {
         store().edit { it[enabledKey] = enabled }
+    }
+
+    suspend fun setApiKey(apiKey: String) {
+        val cleaned = apiKey.trim()
+        com.nuvio.tv.core.tmdb.TmdbRuntimeApiKey.update(cleaned)
+        store().edit {
+            if (cleaned.isEmpty()) it.remove(apiKeyPref) else it[apiKeyPref] = cleaned
+        }
     }
 
     suspend fun setModernHomeEnabled(enabled: Boolean) {

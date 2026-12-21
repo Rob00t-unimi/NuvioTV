@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -156,19 +157,27 @@ private sealed interface ExperienceModeLoadState {
 
 @Composable
 private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
-    SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, "Account e Sync", Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
     SettingsCategory.WATCH_PARTY -> SettingsSectionSpec(category, stringResource(R.string.party_title), Icons.Rounded.Groups, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, stringResource(R.string.appearance_title), Icons.Default.Palette, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.LAYOUT -> SettingsSectionSpec(category, stringResource(R.string.settings_layout), Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.CONTENT_DISCOVERY -> SettingsSectionSpec(category, stringResource(R.string.settings_content_discovery), Icons.Default.Explore, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, stringResource(R.string.settings_playback), Icons.Rounded.PlayArrow, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.INTEGRATION -> SettingsSectionSpec(category, stringResource(R.string.settings_integration), Icons.Default.Link, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.TRACKING -> SettingsSectionSpec(category, stringResource(R.string.settings_tracking_title), Icons.Default.Sync, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.ADVANCED -> SettingsSectionSpec(category, stringResource(R.string.settings_advanced), Icons.Default.Build, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, "Tema e Colori", Icons.Default.Palette, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.LAYOUT -> SettingsSectionSpec(category, "Home, Menu e Cataloghi", Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.CONTENT_DISCOVERY -> SettingsSectionSpec(category, "Addon, Plugin e Fonti", Icons.Default.Explore, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, "Riproduzione e Auto-Play", Icons.Rounded.PlayArrow, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.INTEGRATION -> SettingsSectionSpec(category, "TMDB, Debrid e Servizi", Icons.Default.Link, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.TRACKING -> SettingsSectionSpec(category, "Trakt e Simkl", Icons.Default.Sync, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.ADVANCED -> SettingsSectionSpec(category, "Rete e Sistema", Icons.Default.Build, destination = SettingsSectionDestination.Inline)
     SettingsCategory.ABOUT -> SettingsSectionSpec(category, stringResource(R.string.about_title), Icons.Default.Info, destination = SettingsSectionDestination.Inline)
-    SettingsCategory.DEBUG -> SettingsSectionSpec(category, stringResource(R.string.settings_debug), Icons.Default.BugReport, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.DEBUG -> SettingsSectionSpec(category, "Diagnostica", Icons.Default.BugReport, destination = SettingsSectionDestination.Inline)
     SettingsCategory.EXPERIENCE -> SettingsSectionSpec(category, stringResource(R.string.settings_experience), Icons.Default.Tune, destination = SettingsSectionDestination.Inline)
+}
+
+private fun settingsGroupHeaderLabel(group: SettingsRailGroup): String = when (group) {
+    SettingsRailGroup.YOU -> "ACCOUNT"
+    SettingsRailGroup.LOOK -> "ASPETTO E INTERFACCIA"
+    SettingsRailGroup.WATCH -> "CONTENUTI E PLAYER"
+    SettingsRailGroup.SERVICES -> "SERVIZI ESTERNI"
+    SettingsRailGroup.SYSTEM -> "SISTEMA"
 }
 
 @Composable
@@ -251,6 +260,7 @@ fun SettingsScreen(
     val integrationAnimeSkipFocusRequester = remember { FocusRequester() }
     var integrationSection by remember { mutableStateOf(IntegrationSettingsSection.Hub) }
     var integrationHubReturnSection by remember { mutableStateOf(IntegrationSettingsSection.Hub) }
+    var showQuickSearchDialog by remember { mutableStateOf(false) }
     var pendingContentFocusCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     var pendingContentFocusRequestId by remember { mutableLongStateOf(0L) }
     // Saveable so it survives a trip out to one of the screens a category opens. The pane bounces
@@ -677,7 +687,7 @@ fun SettingsScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(220.dp)
+                        .width(272.dp)
                         .fillMaxHeight()
                 ) {
                     LazyColumn(
@@ -733,15 +743,33 @@ fun SettingsScreen(
                                     false
                                 }
                             },
-                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        item(key = "quick_search_trigger") {
+                            SettingsRailButton(
+                                onFocused = { },
+                                title = "Cerca impostazioni…",
+                                icon = Icons.Default.Search,
+                                rawIconRes = null,
+                                isSelected = false,
+                                onClick = { showQuickSearchDialog = true }
+                            )
+                        }
                         itemsIndexed(
                             items = visibleSections,
                             key = { _, section -> section.category }
                         ) { index, section ->
                             Column {
-                                if (visibleCategories.startsNewGroup(index)) {
-                                    SettingsRailDivider()
+                                if (index == 0 || visibleCategories.startsNewGroup(index)) {
+                                    if (index > 0) {
+                                        SettingsRailDivider()
+                                    }
+                                    androidx.tv.material3.Text(
+                                        text = settingsGroupHeaderLabel(section.category.group),
+                                        style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
+                                        color = NuvioTheme.colors.TextTertiary,
+                                        modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+                                    )
                                 }
                                 SettingsRailButton(
                                     onFocused = {
@@ -831,6 +859,43 @@ fun SettingsScreen(
                 }
             }
             }
+        }
+        if (showQuickSearchDialog) {
+            SettingsQuickSearchDialog(
+                onSelectAction = { action ->
+                    showQuickSearchDialog = false
+                    fun openCategory(cat: SettingsCategory, subIntegration: IntegrationSettingsSection? = null) {
+                        if (subIntegration != null) {
+                            integrationHubReturnSection = subIntegration
+                            integrationSection = subIntegration
+                        } else if (cat == SettingsCategory.INTEGRATION) {
+                            integrationSection = IntegrationSettingsSection.Hub
+                        }
+                        selectedCategory = cat
+                        railFocusCategoryName = cat.name
+                        allowDetailAutofocus = true
+                        pendingContentFocusCategory = cat
+                        pendingContentFocusRequestId += 1L
+                    }
+                    when (action) {
+                        QuickSearchAction.OPEN_TMDB -> openCategory(SettingsCategory.INTEGRATION, IntegrationSettingsSection.Tmdb)
+                        QuickSearchAction.OPEN_DEBRID -> openCategory(SettingsCategory.INTEGRATION, IntegrationSettingsSection.Debrid)
+                        QuickSearchAction.OPEN_USENET -> openCategory(SettingsCategory.INTEGRATION, IntegrationSettingsSection.Usenet)
+                        QuickSearchAction.OPEN_MDBLIST -> openCategory(SettingsCategory.INTEGRATION, IntegrationSettingsSection.MdbList)
+                        QuickSearchAction.OPEN_PLUGINS -> onNavigateToPlugins()
+                        QuickSearchAction.OPEN_ADDONS -> onNavigateToAddons()
+                        QuickSearchAction.OPEN_LAYOUT -> openCategory(SettingsCategory.LAYOUT)
+                        QuickSearchAction.OPEN_PLAYBACK -> openCategory(SettingsCategory.PLAYBACK)
+                        QuickSearchAction.OPEN_TRACKING -> openCategory(SettingsCategory.TRACKING)
+                        QuickSearchAction.OPEN_ACCOUNT -> openCategory(SettingsCategory.ACCOUNT)
+                        QuickSearchAction.OPEN_PROFILES -> openCategory(SettingsCategory.PROFILES)
+                        QuickSearchAction.OPEN_APPEARANCE -> openCategory(SettingsCategory.APPEARANCE)
+                        QuickSearchAction.OPEN_ADVANCED -> openCategory(SettingsCategory.ADVANCED)
+                        QuickSearchAction.OPEN_ABOUT -> openCategory(SettingsCategory.ABOUT)
+                    }
+                },
+                onDismiss = { showQuickSearchDialog = false }
+            )
         }
     }
 }

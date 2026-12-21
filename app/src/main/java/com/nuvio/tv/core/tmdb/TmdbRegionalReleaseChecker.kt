@@ -84,7 +84,7 @@ class TmdbRegionalReleaseChecker @Inject constructor(
         val normalizedCountry = normalizeCountryCode(countryCode)
         if (normalizedCountry.isEmpty()) return false
 
-        val apiKey = BuildConfig.TMDB_API_KEY
+        val apiKey = TmdbRuntimeApiKey.resolve()
         if (apiKey.isBlank()) return false
 
         if (isOlderThanWindow(item, today)) return false
