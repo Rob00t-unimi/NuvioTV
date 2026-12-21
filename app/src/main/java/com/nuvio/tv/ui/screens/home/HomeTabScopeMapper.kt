@@ -167,17 +167,32 @@ internal fun HomeUiState.forTabScope(
 internal fun ModernHomePresentationState.forTabScope(
     scopedState: HomeUiState
 ): ModernHomePresentationState {
-    val allowedRowKeys = scopedState.homeRows.mapTo(linkedSetOf()) { row ->
-        when (row) {
-            is HomeRow.Catalog -> "${row.row.addonId}:${row.row.apiType}:${row.row.catalogId}"
-            is HomeRow.CollectionRow -> "collection_${row.collection.id}"
-            is HomeRow.PlaceholderCatalog -> row.catalogKey
+    if (rows.list.isEmpty()) return this
+    val allowedRowKeys = buildSet {
+        scopedState.homeRows.forEach { row ->
+            when (row) {
+                is HomeRow.Catalog -> {
+                    add("${row.row.addonId}_${row.row.apiType}_${row.row.catalogId}")
+                    add("${row.row.addonId}:${row.row.apiType}:${row.row.catalogId}")
+                    add(row.row.catalogId)
+                }
+                is HomeRow.CollectionRow -> add("collection_${row.collection.id}")
+                is HomeRow.PlaceholderCatalog -> add(row.catalogKey)
+            }
         }
     }
     val filteredRows = rows.list.filter { carouselRow ->
         carouselRow.key in allowedRowKeys ||
             (carouselRow.key == "continue_watching" && scopedState.continueWatchingItems.isNotEmpty()) ||
+            scopedState.catalogRows.any {
+                carouselRow.key.contains(it.catalogId) && carouselRow.key.contains(it.addonId)
+            } ||
             scopedState.catalogRows.any { it.catalogName == carouselRow.title }
     }
-    return copy(rows = StableList(filteredRows))
+    val effectiveRows = if (filteredRows.isEmpty() && scopedState.catalogRows.isNotEmpty()) {
+        rows.list
+    } else {
+        filteredRows
+    }
+    return copy(rows = StableList(effectiveRows))
 }
