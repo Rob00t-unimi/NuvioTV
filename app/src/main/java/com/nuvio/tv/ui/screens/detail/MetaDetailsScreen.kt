@@ -911,6 +911,16 @@ fun MetaDetailsScreen(
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
                 }
+                LaunchedEffect(meta.id, uiState.nextToWatch?.nextVideoId, uiState.nextToWatch?.nextSeason, uiState.nextToWatch?.nextEpisode) {
+                    val targetVideoId = uiState.nextToWatch?.nextVideoId?.takeIf { it.isNotBlank() } ?: meta.id
+                    viewModel.prefetchHeroStreams(
+                        type = meta.apiType,
+                        videoId = targetVideoId,
+                        season = uiState.nextToWatch?.nextSeason,
+                        episode = uiState.nextToWatch?.nextEpisode,
+                        contentId = meta.id
+                    )
+                }
                 MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {
                         alpha = playOnLoadReturnContentAlpha
@@ -2621,6 +2631,11 @@ private fun MetaDetailsContent(
                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
                             { showHeroPlayOptionsDialog = true }
+                        } else {
+                            null
+                        },
+                        onSourcesClick = if (!shufflePoolEmpty && isPlayEnabled) {
+                            { heroPlayManualClick() }
                         } else {
                             null
                         },

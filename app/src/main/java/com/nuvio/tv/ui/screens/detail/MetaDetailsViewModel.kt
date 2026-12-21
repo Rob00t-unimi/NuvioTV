@@ -132,8 +132,37 @@ class MetaDetailsViewModel @Inject constructor(
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
     private val tmdbRegionalReleaseChecker: com.nuvio.tv.core.tmdb.TmdbRegionalReleaseChecker,
+    private val streamRepository: com.nuvio.tv.domain.repository.StreamRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    private var lastPrefetchedStreamKey: String? = null
+    private var streamPrefetchJob: kotlinx.coroutines.Job? = null
+
+    fun prefetchHeroStreams(
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+        contentId: String?
+    ) {
+        if (videoId.isBlank() || type.isBlank()) return
+        val key = "$type|$videoId|$season|$episode"
+        if (lastPrefetchedStreamKey == key) return
+        lastPrefetchedStreamKey = key
+        streamPrefetchJob?.cancel()
+        streamPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                streamRepository.getStreamsFromAllAddons(
+                    type = type,
+                    videoId = videoId,
+                    season = season,
+                    episode = episode,
+                    forceRefresh = false,
+                    contentId = contentId
+                ).collect { }
+            }
+        }
+    }
     private val itemId: String = savedStateHandle["itemId"] ?: ""
     private val isServerItem = ServerItemRef.isServerId(itemId)
     private val itemType: String = savedStateHandle["itemType"] ?: ""

@@ -276,8 +276,13 @@ class PlayerRuntimeController(
 
     /** URL picked by auto source selection; only this source falls back to the next match on failure. */
     internal var autoSelectedSourceUrl: String? = currentStreamUrl.takeIf {
-        navigationArgs.autoPlayNav && it.isNotBlank() && !it.startsWith("torrent://")
+        navigationArgs.autoPlayNav && it.isNotBlank()
     }
+    internal var autoSelectedInfoHash: String? = navigationArgs.infoHash?.takeIf {
+        navigationArgs.autoPlayNav && it.isNotBlank()
+    }
+    internal var firstFrameRenderedAtElapsedMs: Long = 0L
+    internal var earlyRebufferStallCount: Int = 0
 
     /** The sources the stream screen tried before this one, so the fallback goes on from them. */
     private val sourcesTriedBeforePlayback = SourceFallbackHandoff.take(initialStreamUrl, currentStreamUrl)

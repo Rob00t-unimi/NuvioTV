@@ -94,6 +94,9 @@ internal fun PlaybackStreamSelectionSection(
             StreamAutoPlayMode.MANUAL -> stringResource(R.string.autoplay_mode_manual)
             StreamAutoPlayMode.FIRST_STREAM -> stringResource(R.string.autoplay_mode_first)
             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.autoplay_mode_regex)
+            StreamAutoPlayMode.SMART_BALANCED -> "Smart: Bilanciato"
+            StreamAutoPlayMode.SMART_FAST_HTTP -> "Smart: HTTP Veloce"
+            StreamAutoPlayMode.SMART_MAX_QUALITY -> "Smart: Massima Qualità"
         },
         onClick = { onOpenDialog(PlaybackDialog.STREAM_AUTO_PLAY_MODE) }
     )
@@ -492,6 +495,9 @@ private fun StreamAutoPlayModeDialog(
 ) {
     val options = listOf(
         SettingsPickerOption(StreamAutoPlayMode.MANUAL, stringResource(R.string.autoplay_mode_manual), stringResource(R.string.autoplay_mode_manual_desc)),
+        SettingsPickerOption(StreamAutoPlayMode.SMART_BALANCED, "Smart: Bilanciato", "Sceglie il miglior compromesso tra velocità HTTP, salute swarm P2P, lingua ITA e qualità"),
+        SettingsPickerOption(StreamAutoPlayMode.SMART_FAST_HTTP, "Smart: HTTP Veloce", "Priorità ai flussi diretti HTTP/HLS per avvio immediato senza attese P2P"),
+        SettingsPickerOption(StreamAutoPlayMode.SMART_MAX_QUALITY, "Smart: Massima Qualità", "Priorità a 4K/1080p e torrent ben seedati con fallback automatico"),
         SettingsPickerOption(StreamAutoPlayMode.FIRST_STREAM, stringResource(R.string.autoplay_mode_first), stringResource(R.string.autoplay_mode_first_desc)),
         SettingsPickerOption(StreamAutoPlayMode.REGEX_MATCH, stringResource(R.string.autoplay_mode_regex), stringResource(R.string.autoplay_mode_regex_desc))
     )
@@ -502,8 +508,8 @@ private fun StreamAutoPlayModeDialog(
         selectedValue = selectedMode,
         onOptionSelected = onModeSelected,
         onDismiss = onDismiss,
-        width = 460.dp,
-        maxHeight = 320.dp
+        width = 480.dp,
+        maxHeight = 420.dp
     )
 }
 

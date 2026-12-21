@@ -1264,6 +1264,18 @@ internal fun PlayerRuntimeController.initializePlayer(
                             if (hasRenderedFirstFrame && rebufferStartedAtMs == 0L) {
                                 rebufferCount += 1
                                 rebufferStartedAtMs = SystemClock.elapsedRealtime()
+                                com.nuvio.tv.core.player.StreamHealthTracker.recordBufferingStall(currentAddonName)
+                                if (firstFrameRenderedAtElapsedMs > 0L &&
+                                    (rebufferStartedAtMs - firstFrameRenderedAtElapsedMs) <= 60_000L
+                                ) {
+                                    earlyRebufferStallCount += 1
+                                    if (earlyRebufferStallCount >= 3) {
+                                        tryFallbackToNextSourceAfterError(
+                                            errorMessage = "Troppo buffering, cambio fonte…",
+                                            allowAfterInitialLoad = true
+                                        )
+                                    }
+                                }
                                 playbackAnalyticsDiagnostics.onRebufferStarted(this@apply, rebufferCount)
                                 Log.i(
                                     PlayerRuntimeController.TAG,
@@ -1499,7 +1511,12 @@ internal fun PlayerRuntimeController.initializePlayer(
                     override fun onRenderedFirstFrame() {
                         val isFirstFrame = !hasRenderedFirstFrame  // capture BEFORE flipping
                         hasRenderedFirstFrame = true
-                        if (isFirstFrame) recordPlayedRelease()
+                        if (isFirstFrame) {
+                            firstFrameRenderedAtElapsedMs = SystemClock.elapsedRealtime()
+                            earlyRebufferStallCount = 0
+                            com.nuvio.tv.core.player.StreamHealthTracker.recordPlaybackSuccess(currentAddonName)
+                            recordPlayedRelease()
+                        }
                         tunneledFirstFrameAssumed = false
                         mediaSourceFactory.unlockStartupPrefetch()
                         if (isFirstFrame && _uiState.value.postPlayDismissedForCurrentEpisode) {

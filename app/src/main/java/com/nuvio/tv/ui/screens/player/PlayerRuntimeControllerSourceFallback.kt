@@ -1,9 +1,11 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
+import android.widget.Toast
 import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.player.StreamHealthTracker
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.delay
@@ -13,18 +15,28 @@ import kotlinx.coroutines.launch
 
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
 private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
+private const val HTTP_SOURCE_STARTUP_TIMEOUT_CAP_SECONDS = 6
 
 /**
  * Treats a source that shows no first frame within the configured start-up time as failed, so it
- * falls back to the next matching source. It has an effect only where that fallback applies. It
- * runs for both engines; the mpv startup watchdog keeps its own limits, so whichever fires first
- * starts the fallback.
+ * falls back to the next matching source. Uses a shorter cap for HTTP/HLS sources (max 6s) and
+ * the full configured timeout for P2P torrent sources.
  */
 internal fun PlayerRuntimeController.scheduleSourceStartupTimeout() {
     sourceStartupTimeoutJob?.cancel()
     val url = currentStreamUrl
+    val isTorrentPlayback = url.startsWith("torrent://", ignoreCase = true) ||
+        url.contains("127.0.0.1") ||
+        url.contains("localhost") ||
+        !_uiState.value.currentStreamInfoHash.isNullOrBlank() ||
+        !autoSelectedInfoHash.isNullOrBlank()
     sourceStartupTimeoutJob = scope.launch {
-        val timeoutSeconds = streamAutoPlayFallbackStartupTimeoutSeconds
+        val configuredTimeout = streamAutoPlayFallbackStartupTimeoutSeconds
+        val timeoutSeconds = if (isTorrentPlayback) {
+            configuredTimeout
+        } else {
+            minOf(configuredTimeout, HTTP_SOURCE_STARTUP_TIMEOUT_CAP_SECONDS)
+        }
         delay(timeoutSeconds * 1_000L)
         if (hasRenderedFirstFrame || currentStreamUrl != url) return@launch
         if (_uiState.value.error != null || isInBackground) return@launch
@@ -48,8 +60,13 @@ internal fun PlayerRuntimeController.restartSourceFallback(
 ) {
     sourceFallbackJob?.cancel()
     autoSelectedSourceUrl = playbackUrl.takeIf { url ->
-        autoSelection != null && url.isNotBlank() && !url.startsWith("torrent://")
+        autoSelection != null && url.isNotBlank()
     }
+    autoSelectedInfoHash = _uiState.value.currentStreamInfoHash?.takeIf {
+        autoSelection != null && it.isNotBlank()
+    }
+    firstFrameRenderedAtElapsedMs = 0L
+    earlyRebufferStallCount = 0
     sourceFallbackAttempts = autoSelection?.attempts ?: 0
     sourceFallbackTriedKeys.clear()
     autoSelection?.let { tried -> sourceFallbackTriedKeys += tried.keys }
@@ -69,18 +86,32 @@ internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage:
 }
 
 /**
- * When the auto-selected source fails before playback starts, quietly plays the next source that
- * auto source selection would pick, up to the configured number of further sources. It never
- * applies to a source the user picked, and it excludes the engine switch on error.
+ * When the auto-selected source fails before playback starts (or stalls excessively right after
+ * starting when [allowAfterInitialLoad] is true), quietly plays the next source that auto source
+ * selection would pick, up to the configured number of further sources.
  *
  * Returns `true` when a fallback was started and the error must not be shown yet.
  */
-internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMessage: String): Boolean {
+internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
+    errorMessage: String,
+    allowAfterInitialLoad: Boolean = false
+): Boolean {
     if (sourceFallbackJob?.isActive == true) return true
-    if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
-    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
+    if (!streamAutoPlayFallbackActive) return false
+    if (!allowAfterInitialLoad && hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
     val failedUrl = currentStreamUrl
-    if (failedUrl.isBlank() || failedUrl != autoSelectedSourceUrl) return false
+    val state = _uiState.value
+    val failedInfoHash = state.currentStreamInfoHash ?: navigationArgs.infoHash ?: autoSelectedInfoHash
+    val matchesAutoSelected = failedUrl.isNotBlank() && (
+        failedUrl == autoSelectedSourceUrl ||
+            (autoSelectedInfoHash != null && (
+                failedInfoHash.equals(autoSelectedInfoHash, ignoreCase = true) ||
+                    failedUrl.startsWith("torrent://", ignoreCase = true) ||
+                    failedUrl.contains("127.0.0.1") ||
+                    failedUrl.contains("localhost")
+                ))
+        )
+    if (!matchesAutoSelected) return false
     if (sourceFallbackAttempts >= streamAutoPlayFallbackMaxSources) {
         // The last source tried was saved for reuse when it started playing, but it failed.
         streamCacheKey?.let { key -> scope.launch { streamLinkCacheDataStore.remove(key) } }
@@ -88,10 +119,12 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
     }
     val videoId = currentVideoId ?: contentId ?: return false
 
-    val state = _uiState.value
     val failedAddonName = currentAddonName
-    val failedInfoHash = state.currentStreamInfoHash ?: navigationArgs.infoHash
+    StreamHealthTracker.recordPlaybackFailure(failedAddonName)
     sourceFallbackTriedKeys += "url:$failedUrl"
+    if (!failedInfoHash.isNullOrBlank()) {
+        sourceFallbackTriedKeys += "hash:${failedInfoHash.lowercase()}"
+    }
     val season = currentSeason
     val episode = currentEpisode
 
@@ -122,21 +155,35 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
                 continue
             }
             sourceFallbackTriedKeys += next.sourceFallbackKey()
+            next.getEffectiveInfoHash()?.lowercase()?.let { sourceFallbackTriedKeys += "hash:$it" }
             sourceFallbackAttempts++
 
-            val playable = (directDebridResolver.resolveToPlayableStream(next, season, episode)
-                as? DirectDebridPlayableResult.Success)?.stream
-            val url = playable?.getStreamUrl()
-            if (playable == null || url.isNullOrBlank() || url == failedUrl) {
-                Log.d(PlayerRuntimeController.TAG, "Fallback source from ${next.addonName} has no playable link, trying the next one")
-                continue
+            val targetStream = if (next.isTorrent()) {
+                val resolved = (directDebridResolver.resolveToPlayableStream(next, season, episode)
+                    as? DirectDebridPlayableResult.Success)?.stream
+                resolved ?: next
+            } else {
+                val resolved = (directDebridResolver.resolveToPlayableStream(next, season, episode)
+                    as? DirectDebridPlayableResult.Success)?.stream
+                val url = resolved?.getStreamUrl()
+                if (resolved == null || url.isNullOrBlank() || url == failedUrl) {
+                    Log.d(PlayerRuntimeController.TAG, "Fallback source from ${next.addonName} has no playable link, trying the next one")
+                    continue
+                }
+                resolved
             }
+
+            val label = targetStream.name ?: targetStream.addonName
             Log.i(
                 PlayerRuntimeController.TAG,
-                "Source failed to start, falling back to ${playable.name ?: playable.addonName} from ${playable.addonName}"
+                "Source failed/stalled, falling back to $label from ${targetStream.addonName}"
             )
-            switchToSourceStream(playable)
-            autoSelectedSourceUrl = currentStreamUrl
+            Toast.makeText(context, "Cambio fonte: $label", Toast.LENGTH_SHORT).show()
+            firstFrameRenderedAtElapsedMs = 0L
+            earlyRebufferStallCount = 0
+            switchToSourceStream(targetStream)
+            autoSelectedSourceUrl = currentStreamUrl.ifBlank { targetStream.getStreamUrl() ?: "torrent://${targetStream.getEffectiveInfoHash().orEmpty()}" }
+            autoSelectedInfoHash = targetStream.getEffectiveInfoHash()
             sourceFallbackTriedKeys += "url:$currentStreamUrl"
             return@launch
         }
@@ -157,7 +204,8 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
 
 /**
  * The best stream auto source selection would pick from [streams], leaving out the sources
- * already tried and other copies of the torrent that failed.
+ * already tried and other copies of the torrent that failed. When a torrent failed, prefers
+ * untried direct HTTP/HLS candidates first for fast recovery.
  */
 internal fun nextSourceFallbackCandidate(
     streams: List<Stream>,
@@ -168,9 +216,26 @@ internal fun nextSourceFallbackCandidate(
     failedInfoHash: String?
 ): Stream? {
     val untried = streams.filterNot { stream ->
+        val hash = stream.getEffectiveInfoHash()?.lowercase()
         stream.sourceFallbackKey() in triedKeys ||
+            (hash != null && "hash:$hash" in triedKeys) ||
             (failedInfoHash != null && stream.addonName == failedAddonName &&
-                stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true))
+                hash.equals(failedInfoHash, ignoreCase = true))
+    }
+    if (failedInfoHash != null) {
+        val nonTorrentUntried = untried.filter { !it.isTorrent() }
+        if (nonTorrentUntried.isNotEmpty()) {
+            val httpCandidate = StreamAutoPlaySelector.selectAutoPlayStream(
+                streams = nonTorrentUntried,
+                mode = settings.streamAutoPlayMode,
+                regexPattern = settings.streamAutoPlayRegex,
+                source = settings.streamAutoPlaySource,
+                installedAddonNames = installedAddonNames,
+                selectedAddons = settings.streamAutoPlaySelectedAddons,
+                selectedPlugins = settings.streamAutoPlaySelectedPlugins
+            )
+            if (httpCandidate != null) return httpCandidate
+        }
     }
     return StreamAutoPlaySelector.selectAutoPlayStream(
         streams = untried,

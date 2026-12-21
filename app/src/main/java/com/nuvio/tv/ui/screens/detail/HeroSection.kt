@@ -107,6 +107,7 @@ fun HeroContentSection(
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
+    onSourcesClick: (() -> Unit)? = null,
     isInLibrary: Boolean,
     onToggleLibrary: () -> Unit,
     onLibraryLongPress: () -> Unit,
@@ -278,6 +279,28 @@ fun HeroContentSection(
                                 onPlayFocusRestored()
                             }
                         )
+
+                        if (isPlayEnabled && onSourcesClick != null) {
+                            Button(
+                                onClick = onSourcesClick,
+                                modifier = Modifier
+                                    .onFocusChanged { if (it.isFocused) onHeroActionFocused() }
+                                    .focusProperties { up = FocusRequester.Cancel },
+                                shape = ButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.pill)),
+                                colors = ButtonDefaults.colors(
+                                    containerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.85f),
+                                    contentColor = NuvioTheme.colors.TextPrimary,
+                                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                                    focusedContentColor = NuvioTheme.colors.OnFocusBackground
+                                ),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Fonti",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
 
                         ActionIconButton(
                             icon = if (isInLibrary) Icons.Default.Check else null,

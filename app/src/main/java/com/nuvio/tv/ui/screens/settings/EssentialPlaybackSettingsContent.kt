@@ -64,6 +64,9 @@ fun EssentialPlaybackSettingsContent(
                             StreamAutoPlayMode.FIRST_STREAM -> stringResource(R.string.stream_auto_play_first_stream)
                             StreamAutoPlayMode.MANUAL -> stringResource(R.string.stream_auto_play_manual_short)
                             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.stream_auto_play_smart_match)
+                            StreamAutoPlayMode.SMART_BALANCED -> "Smart: Bilanciato"
+                            StreamAutoPlayMode.SMART_FAST_HTTP -> "Smart: HTTP Veloce"
+                            StreamAutoPlayMode.SMART_MAX_QUALITY -> "Smart: Massima Qualità"
                             null -> ""
                         },
                         onClick = {

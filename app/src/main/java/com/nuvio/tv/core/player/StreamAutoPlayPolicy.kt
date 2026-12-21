@@ -11,7 +11,10 @@ object StreamAutoPlayPolicy {
 
         return when (playerSettings.streamAutoPlayMode) {
             StreamAutoPlayMode.MANUAL -> false
-            StreamAutoPlayMode.FIRST_STREAM -> true
+            StreamAutoPlayMode.FIRST_STREAM,
+            StreamAutoPlayMode.SMART_BALANCED,
+            StreamAutoPlayMode.SMART_FAST_HTTP,
+            StreamAutoPlayMode.SMART_MAX_QUALITY -> true
             StreamAutoPlayMode.REGEX_MATCH -> isRegexSelectionConfigured(playerSettings.streamAutoPlayRegex)
         }
     }

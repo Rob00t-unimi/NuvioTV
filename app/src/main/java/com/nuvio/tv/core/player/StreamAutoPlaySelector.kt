@@ -9,6 +9,8 @@ import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamDebridCacheState
 import com.nuvio.tv.domain.model.indexOfPluginBingeMatch
 import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
+import kotlin.math.ln
+import kotlin.math.min
 
 object StreamAutoPlaySelector {
     fun orderAddonStreams(
@@ -159,6 +161,12 @@ object StreamAutoPlaySelector {
         return when (mode) {
             StreamAutoPlayMode.MANUAL -> null
             StreamAutoPlayMode.FIRST_STREAM -> candidateStreams.firstOrNull { isPlayable(it) }
+            StreamAutoPlayMode.SMART_BALANCED,
+            StreamAutoPlayMode.SMART_FAST_HTTP,
+            StreamAutoPlayMode.SMART_MAX_QUALITY -> {
+                val playable = candidateStreams.filter { isPlayable(it) }
+                rankSmartAutoPlayStreams(playable, mode).firstOrNull()
+            }
             StreamAutoPlayMode.REGEX_MATCH -> {
                 val pattern = regexPattern.trim()
 
@@ -208,5 +216,91 @@ object StreamAutoPlaySelector {
             }
 
         }
+    }
+
+    internal fun rankSmartAutoPlayStreams(
+        streams: List<Stream>,
+        mode: StreamAutoPlayMode
+    ): List<Stream> {
+        if (streams.size <= 1) return streams
+        return streams.mapIndexed { index, stream ->
+            Triple(stream, scoreSmartStream(stream, mode), index)
+        }.sortedWith(
+            compareByDescending<Triple<Stream, Double, Int>> { it.second }
+                .thenBy { it.third }
+        ).map { it.first }
+    }
+
+    private fun scoreSmartStream(stream: Stream, mode: StreamAutoPlayMode): Double {
+        val meta = stream.pluginCardMeta
+        val combinedText = buildString {
+            append(stream.name.orEmpty()).append(' ')
+            append(stream.title.orEmpty()).append(' ')
+            append(stream.description.orEmpty()).append(' ')
+            append(meta?.resolution.orEmpty()).append(' ')
+            append(meta?.languageTag.orEmpty())
+        }
+        val isCachedDebrid = stream.debridCacheStatus?.state == StreamDebridCacheState.CACHED
+        val isTorrent = meta?.transport.equals("torrent", ignoreCase = true) ||
+            (stream.isTorrent() && !isCachedDebrid && stream.getStreamUrl().isNullOrBlank())
+
+        val seeds = meta?.seeders ?: Regex("""(?:\uD83D\uDC64|seeds?\s*[:=]?)\s*(\d+)""", RegexOption.IGNORE_CASE)
+            .find(combinedText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val peers = meta?.peers
+
+        var score = 0.0
+
+        // 1. Transport preference
+        score += when (mode) {
+            StreamAutoPlayMode.SMART_FAST_HTTP -> if (!isTorrent) 45.0 else 0.0
+            StreamAutoPlayMode.SMART_MAX_QUALITY -> if (isTorrent && (seeds == null || seeds >= 3)) 30.0 else if (!isTorrent) 0.0 else -20.0
+            else -> if (!isTorrent) 15.0 else if (seeds == null || seeds >= 3) 10.0 else -15.0
+        }
+
+        // 2. Torrent swarm health (seeds + seed/peer ratio)
+        if (isTorrent) {
+            score += when {
+                seeds == null -> 4.0
+                seeds <= 0 -> -200.0
+                seeds <= 2 -> -60.0
+                else -> {
+                    val base = min(35.0, (ln(seeds + 1.0) / ln(2.0)) * 6.5)
+                    val swarmFactor = if (peers != null && peers >= 0) {
+                        0.30 + 0.70 * (seeds.toDouble() / (seeds + peers).coerceAtLeast(1))
+                    } else {
+                        0.75
+                    }
+                    base * swarmFactor
+                }
+            }
+        }
+
+        // 3. Resolution quality
+        val upper = combinedText.uppercase()
+        score += when {
+            upper.contains("4K") || upper.contains("2160P") -> if (mode == StreamAutoPlayMode.SMART_MAX_QUALITY) 34.0 else 24.0
+            upper.contains("1440P") -> 20.0
+            upper.contains("1080P") -> 18.0
+            upper.contains("720P") -> 12.0
+            upper.contains("480P") -> 2.0
+            else -> 0.0
+        }
+
+        // 4. Language preference (ITA / MULTI)
+        if (Regex("""\bITA\b""", RegexOption.IGNORE_CASE).containsMatchIn(combinedText)) score += 30.0
+        else if (Regex("""\bMULTI\b""", RegexOption.IGNORE_CASE).containsMatchIn(combinedText)) score += 15.0
+
+        // 5. Plugin curated "Top" section boost
+        if (stream.pluginSectionId.equals("top", ignoreCase = true)) score += 12.0
+
+        // 6. Adaptive health: temporary provider reliability & passive bandwidth check
+        val healthSourceId = meta?.sourceId ?: stream.addonName.lowercase()
+        score += StreamHealthTracker.providerScoreDelta(healthSourceId)
+        score += StreamHealthTracker.bitratePenalty(StreamHealthTracker.parseBitrateMbps(meta?.bitrateText))
+
+        // 7. Mild continuity bonus for season-pack torrents
+        if (isTorrent && meta?.seasonPack == true) score += 5.0
+
+        return score
     }
 }
