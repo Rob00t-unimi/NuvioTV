@@ -286,12 +286,12 @@ fun HeroContentSection(
                                 modifier = Modifier
                                     .onFocusChanged { if (it.isFocused) onHeroActionFocused() }
                                     .focusProperties { up = FocusRequester.Cancel },
-                                shape = ButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.pill)),
+                                shape = ButtonDefaults.shape(shape = CircleShape),
                                 colors = ButtonDefaults.colors(
                                     containerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.85f),
                                     contentColor = NuvioTheme.colors.TextPrimary,
                                     focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                    focusedContentColor = NuvioTheme.colors.OnFocusBackground
+                                    focusedContentColor = NuvioTheme.colors.TextPrimary
                                 ),
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
                             ) {
