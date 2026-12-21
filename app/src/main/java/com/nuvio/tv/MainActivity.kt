@@ -1208,8 +1208,15 @@ open class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(homeTabEnabled, currentRoute, drawerItems) {
                         if (!homeTabEnabled && currentRoute == Screen.Home.route) {
-                            val fallbackRoute = drawerItems.firstOrNull { it.route != Screen.Settings.route }?.route
-                                ?: Screen.Search.route
+                            val preferredContentRoutes = setOf(
+                                Screen.Movies.route,
+                                Screen.Series.route,
+                                Screen.Library.route
+                            )
+                            val fallbackRoute = drawerItems
+                                .firstOrNull { it.route in preferredContentRoutes }
+                                ?.route
+                                ?: Screen.Movies.route
                             navController.navigate(fallbackRoute) {
                                 popUpTo(Screen.Home.route) { inclusive = true }
                                 launchSingleTop = true

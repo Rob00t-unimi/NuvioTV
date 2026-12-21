@@ -117,8 +117,35 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
-    val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
-        rawModernPresentation.forTabScope(uiState)
+    val scopedModernCache = remember(tabScope) { ModernCarouselRowBuildCache() }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val modernPresentation = remember(rawModernPresentation, uiState, tabScope, scopedPrefs) {
+        val needsCustomRebuild = tabScope != HomeTabScope.HOME ||
+            scopedPrefs.extraCatalogRows.isNotEmpty() ||
+            scopedPrefs.orderKeys.isNotEmpty() ||
+            scopedPrefs.customTitles.isNotEmpty() ||
+            scopedPrefs.sortOrders.isNotEmpty() ||
+            !scopedPrefs.continueWatchingEnabled
+        if (!needsCustomRebuild) {
+            rawModernPresentation
+        } else {
+            buildModernHomePresentation(
+                input = ModernHomePresentationInput(
+                    homeRows = uiState.homeRows,
+                    catalogRows = uiState.catalogRows,
+                    continueWatchingItems = uiState.continueWatchingItems,
+                    upcomingItems = if (tabScope == HomeTabScope.HOME) uiState.upcomingItems else emptyList(),
+                    useLandscapePosters = uiState.modernLandscapePostersEnabled,
+                    showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
+                    showFullReleaseDate = uiState.showFullReleaseDate,
+                    showImdbRatings = uiState.homeImdbRatingsVisibility.showRatings,
+                    detailImdbRatingsVisibility = uiState.detailImdbRatingsVisibility,
+                    localeTag = java.util.Locale.getDefault().toLanguageTag()
+                ),
+                cache = scopedModernCache,
+                context = appContext
+            )
+        }
     }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
@@ -419,19 +446,22 @@ fun HomeScreen(
                                 onCatalogItemLongPress = onCatalogItemLongPress
                             )
 
-                            HomeLayout.MODERN -> ModernHomeRoute(
-                                viewModel = viewModel,
-                                uiState = uiState,
-                                tabScope = tabScope,
-                                onNavigateToDetail = onNavigateToDetailStable,
-                                onContinueWatchingClick = onContinueWatchingClickStable,
-                                onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
-                                onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
-                                showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
-                                onNavigateToFolderDetail = onNavigateToFolderDetailStable,
-                                isCatalogItemWatched = isCatalogItemWatched,
-                                onCatalogItemLongPress = onCatalogItemLongPress
-                            )
+                            HomeLayout.MODERN -> androidx.compose.runtime.key(tabScope) {
+                                ModernHomeRoute(
+                                    viewModel = viewModel,
+                                    uiState = uiState,
+                                    modernPresentation = modernPresentation,
+                                    tabScope = tabScope,
+                                    onNavigateToDetail = onNavigateToDetailStable,
+                                    onContinueWatchingClick = onContinueWatchingClickStable,
+                                    onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
+                                    onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
+                                    showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
+                                    onNavigateToFolderDetail = onNavigateToFolderDetailStable,
+                                    isCatalogItemWatched = isCatalogItemWatched,
+                                    onCatalogItemLongPress = onCatalogItemLongPress
+                                )
+                            }
                         }
                     }
                 }
@@ -658,6 +688,7 @@ private fun GridHomeRoute(
 private fun ModernHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    modernPresentation: ModernHomePresentationState,
     tabScope: HomeTabScope = HomeTabScope.HOME,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
@@ -670,10 +701,6 @@ private fun ModernHomeRoute(
 ) {
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
-    val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
-    val modernPresentation = remember(rawModernPresentation, uiState, tabScope) {
-        rawModernPresentation.forTabScope(uiState)
-    }
     // Passed down as State, not values: enrichment changes on most focus moves, and reading it
     // here recomposed all of the home content for each one.
     val enrichingItemId = viewModel.enrichingItemId.collectAsStateWithLifecycle()

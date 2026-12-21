@@ -47,7 +47,11 @@ internal fun HomeUiState.forTabScope(
     val orderIndex = prefs.orderKeys.withIndex().associate { it.value to it.index }
     val matchingRows = catalogRows.filter { row ->
         val key = row.scopeCatalogKey()
-        if (isHome) true else key !in prefs.disabledKeys && (key in orderIndex || scope.matchesApiType(row.apiType))
+        if (isHome) {
+            key !in prefs.disabledKeys
+        } else {
+            key !in prefs.disabledKeys && (key in orderIndex || scope.matchesApiType(row.apiType))
+        }
     }
     val combinedRows = (matchingRows + prefs.extraCatalogRows).map { row ->
         val key = if (row.addonId == "trakt") row.catalogId else row.scopeCatalogKey()
@@ -97,19 +101,22 @@ internal fun HomeUiState.forTabScope(
                     k in prefs.heroSourceKeys || row.scopeCatalogKey() in prefs.heroSourceKeys
                 }
                 .flatMap { it.items }
+                .filter { scope.matchesApiType(it.apiType) }
                 .distinctBy { "${it.apiType}:${it.id}" }
                 .take(7)
                 .ifEmpty {
-                    orderedCatalogRows.flatMap { it.items }.distinctBy { "${it.apiType}:${it.id}" }.take(7)
+                    orderedCatalogRows.flatMap { it.items }
+                        .filter { scope.matchesApiType(it.apiType) }
+                        .distinctBy { "${it.apiType}:${it.id}" }
+                        .take(7)
                 }
         }
         isHome -> heroItems
-        else -> heroItems.filter { scope.matchesApiType(it.apiType) }
-            .ifEmpty {
-                orderedCatalogRows.flatMap { it.items }
-                    .distinctBy { "${it.apiType}:${it.id}" }
-                    .take(7)
-            }
+        else -> orderedCatalogRows.flatMap { it.items }
+            .filter { scope.matchesApiType(it.apiType) }
+            .distinctBy { "${it.apiType}:${it.id}" }
+            .take(7)
+            .ifEmpty { heroItems.filter { scope.matchesApiType(it.apiType) }.take(7) }
     }
 
     val filteredCw = if (!prefs.continueWatchingEnabled) {

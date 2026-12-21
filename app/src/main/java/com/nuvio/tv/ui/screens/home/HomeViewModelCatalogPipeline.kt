@@ -227,16 +227,39 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             return
         }
 
+        val moviesTabEnabled = layoutPreferenceDataStore.moviesTabEnabled.first()
+        val seriesTabEnabled = layoutPreferenceDataStore.seriesTabEnabled.first()
+        val moviesDisabledKeys = if (moviesTabEnabled) {
+            layoutPreferenceDataStore.scopedDisabledCatalogKeys(HomeTabScope.MOVIES).first()
+        } else {
+            emptySet()
+        }
+        val seriesDisabledKeys = if (seriesTabEnabled) {
+            layoutPreferenceDataStore.scopedDisabledCatalogKeys(HomeTabScope.SERIES).first()
+        } else {
+            emptySet()
+        }
+
         val catalogsToLoad = addons.flatMap { addon ->
             addon.catalogs
-                .filterNot {
-                    !it.shouldShowOnHome() || isCatalogDisabled(
+                .filter { catalog ->
+                    if (!catalog.shouldShowOnHome()) return@filter false
+                    val enabledInHome = !isCatalogDisabled(
                         addonBaseUrl = addon.baseUrl,
                         addonId = addon.id,
-                        type = it.apiType,
-                        catalogId = it.id,
-                        catalogName = it.name
+                        type = catalog.apiType,
+                        catalogId = catalog.id,
+                        catalogName = catalog.name
                     )
+                    if (enabledInHome) return@filter true
+                    val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
+                    val enabledInMovies = moviesTabEnabled &&
+                        HomeTabScope.MOVIES.matchesApiType(catalog.apiType) &&
+                        key !in moviesDisabledKeys
+                    val enabledInSeries = seriesTabEnabled &&
+                        HomeTabScope.SERIES.matchesApiType(catalog.apiType) &&
+                        key !in seriesDisabledKeys
+                    enabledInMovies || enabledInSeries
                 }
                 .map { catalog -> addon to catalog }
         }
@@ -304,13 +327,18 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             _uiState.first { it.layoutPreferencesReady }
         }
         val isGridLayout = _uiState.value.homeLayout == HomeLayout.GRID
+        val effectiveEagerLimit = if (moviesTabEnabled || seriesTabEnabled) {
+            maxOf(eagerCatalogLoadCount, 24)
+        } else {
+            eagerCatalogLoadCount
+        }
         val (eagerHomeCatalogs, lazyHomeCatalogs) = if (isGridLayout) {
             catalogsToLoad to emptyList()
         } else {
             catalogsToLoad.withIndex()
                 .partition { (index, entry) ->
                     val (addon, catalog) = entry
-                    index < eagerCatalogLoadCount ||
+                    index < effectiveEagerLimit ||
                         catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id) in heroCatalogSet
                 }
                 .let { (eager, lazy) -> eager.map { it.value } to lazy.map { it.value } }
